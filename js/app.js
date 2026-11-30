@@ -1,4 +1,4 @@
-// Biblioteca: vídeos (busca, categorias, cadastro e cópia com mensagem) e treinamentos (arquivos e links anexados),
+// Biblioteca: vídeos (busca, categorias, cadastro e cópia com mensagem) e treinamentos (links das gravações e materiais),
 // com uma barra lateral para navegar entre as duas seções.
 // Os componentes visuais (modais e toast) são do Bootstrap 5; aqui fica só a lógica da aplicação.
 {
@@ -81,7 +81,7 @@ function render(){
   const toks=words($('q').value.trim()).filter(w=>!STOP.has(w)), sort=$('sort').value, cs=cats();
   $('cats').innerHTML = chips(cs, links.length, cat);
   $('nVid').textContent = links.length || '';
-  $('count').textContent = links.length ? `${links.length} vídeo${links.length>1?'s':''} · ${cs.length} categoria${cs.length>1?'s':''}` : 'Nenhum vídeo salvo ainda';
+  stats('count', loading, [[links.length,'vídeo','vídeos'], [cs.length,'categoria','categorias'], [new Set(links.map(l=>l.dono).filter(Boolean)).size,'dono','donos']]);
 
   const r = links.filter(l=>!cat || ((l.categoria||'').trim()||'Sem categoria')===cat).map(l=>({l,...score(l,toks)})).filter(x=>x.s>0);
   const by = {new:(a,b)=>(b.l.criadoEm||0)-(a.l.criadoEm||0), az:(a,b)=>a.l.titulo.localeCompare(b.l.titulo,'pt-BR'), used:(a,b)=>(b.l.copiadoEm||0)-(a.l.copiadoEm||0)};
@@ -354,184 +354,112 @@ $('fImp').addEventListener('submit', async e=>{ e.preventDefault(); const def=$(
     toast(`${out.length} vídeo${out.length>1?'s':''} importado${out.length>1?'s':''}${bad?` · ${bad} linha(s) ignorada(s)`:''}`); }catch(err){ fail(err); } });
 
 /* ---------- treinamentos ---------- */
-// Cada treinamento tem um arquivo anexado, um link, ou os dois.
-// Na nuvem o arquivo vai em partes de 2 MB (a Vercel limita cada requisição a 4,5 MB); no modo local fica no navegador.
-const API_T='/api/treinamentos', MB=1024*1024, PARTE=2*MB, MAX_ARQ=20*MB, MAX_ARQ_LOCAL=2*MB, MAX_TOTAL=300*MB;
-const LS_T='videoteca-treinamentos', LS_ARQ='videoteca-arquivo-';
-const ICON_DOWN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>';
-const ICON_FILE='<svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>';
-const ICON_CLIP='<svg class="ic" viewBox="0 0 24 24"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>';
+// Cada treinamento é um link (gravação, pasta no Drive, Loom…), com título, categoria e descrição.
+const API_T='/api/treinamentos', LS_T='videoteca-treinamentos';
+const ICON_PLAY='<svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+const ICON_PASTA='<svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const ICON_DOC='<svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg>';
+const ICON_PLUS_BTN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 
-let treinos=[], tcat='', editT=null, tLoading=true, tErro=false, arqNovo=null, arqTirado=false, enviando=false;
-let catsNovasT=[];          // categorias de treinamento criadas no seletor que ainda não têm treinamento salvo
-const baixando=new Map();   // id do treinamento -> % já baixado
+let treinos=[], tcat='', editT=null, tLoading=true, tErro=false;
+let catsNovasT=[];  // categorias de treinamento criadas no seletor que ainda não têm treinamento salvo
 
-const tamanho = b => b<1024 ? `${b} B` : b<MB ? `${Math.round(b/1024)} KB` : `${(b/MB).toLocaleString('pt-BR',{maximumFractionDigits:1})} MB`;
-const extensao = nome => (/\.([a-z0-9]{1,5})$/i.exec(nome||'')?.[1]||'').toUpperCase();
+// Reconhece a plataforma pelo endereço, para mostrar o nome e um ícone com cor fixa.
+const PLATAFORMAS=[
+  [/(^|\.)(youtube\.com|youtu\.be)$/,'YouTube',ICON_PLAY], [/(^|\.)loom\.com$/,'Loom',ICON_PLAY], [/(^|\.)vimeo\.com$/,'Vimeo',ICON_PLAY],
+  [/^drive\.google\.com$/,'Google Drive',ICON_PASTA], [/^docs\.google\.com$/,'Google Docs',ICON_DOC],
+  [/(sharepoint\.com|onedrive\.live\.com|1drv\.ms)$/,'OneDrive',ICON_PASTA],
+  [/(^|\.)notion\.(so|site)$/,'Notion',ICON_DOC], [/(^|\.)canva\.com$/,'Canva',ICON_DOC], [/(^|\.)figma\.com$/,'Figma',ICON_DOC],
+];
+function plataforma(url){
+  let h=''; try{ h=new URL(url).hostname.replace(/^www\./,''); }catch(e){}
+  const p=PLATAFORMAS.find(([r])=>r.test(h));
+  return p ? {nome:p[1], icone:p[2]} : {nome:h||'Link', icone:ICON_LINK};
+}
 const qtdT = n => `${n} treinamento${n===1?'':'s'}`;
-// Quadradinho com a extensão do arquivo (PDF, PPTX…), com cor fixa por tipo.
-function tipoArq(nome){ const e=extensao(nome); return `<span class="tipo" style="--h:${hue(e||'arquivo')}" aria-hidden="true">${e?esc(e):ICON_FILE}</span>`; }
-const txtBaixar = id => ICON_DOWN+(baixando.has(id) ? `Baixando ${baixando.get(id)}%` : 'Baixar');
 
 function renderT(){
   const toks=words($('tq').value.trim()).filter(w=>!STOP.has(w)), cs=cats(treinos);
   $('tcats').innerHTML = chips(cs, treinos.length, tcat);
   $('nTre').textContent = treinos.length || '';
-  $('tcount').textContent = tLoading ? 'Carregando…' : treinos.length ? `${qtdT(treinos.length)} · ${cs.length} categoria${cs.length>1?'s':''}` : 'Nenhum treinamento anexado ainda';
+  stats('tcount', tLoading, [[treinos.length,'treinamento','treinamentos'], [cs.length,'categoria','categorias']]);
 
   const r = treinos.filter(t=>!tcat || ((t.categoria||'').trim()||'Sem categoria')===tcat)
-    .map(t=>({t,...score({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${t.arquivo?.nome||''}`}, toks)}))
+    .map(t=>({t,...score({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${plataforma(t.url).nome}`}, toks)}))
     .filter(x=>x.s>0)
     .sort(toks.length ? (a,b)=>b.s-a.s||a.t.titulo.localeCompare(b.t.titulo,'pt-BR') : (a,b)=>(b.t.criadoEm||0)-(a.t.criadoEm||0));
   $('tinfo').textContent = toks.length||tcat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
 
-  $('tlist').innerHTML = r.map(({t,m})=>`
+  $('tlist').innerHTML = r.map(({t,m})=>{ const p=plataforma(t.url); return `
     <article class="card video treino border rounded-4" data-id="${esc(t.id)}">
       <div class="card-body p-3 p-md-4">
         <div class="row g-3 align-items-center">
-          <div class="col-auto">${t.arquivo ? tipoArq(t.arquivo.nome) : `<span class="tipo link" aria-hidden="true">${ICON_LINK}</span>`}</div>
+          <div class="col-auto"><span class="tipo" style="--h:${hue(p.nome)}" title="${esc(p.nome)}" aria-hidden="true">${p.icone}</span></div>
           <div class="col min-w-0">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               <span class="badge rounded-pill text-bg-success">${esc(t.categoria||'Sem categoria')}</span>
-              <span class="small text-body-secondary">Anexado em ${new Date(t.criadoEm).toLocaleDateString('pt-BR')}</span>
+              <span class="small text-body-secondary">${esc(p.nome)} · ${new Date(t.criadoEm).toLocaleDateString('pt-BR')}</span>
             </div>
             <h3 class="h6 fw-semibold mb-1">${highlight(t.titulo,m)}</h3>
-            ${t.arquivo?`<div class="small text-body-secondary text-truncate detalhe">${esc(t.arquivo.nome)} · ${tamanho(t.arquivo.tamanho)}</div>`:''}
-            ${t.url?`<div class="small text-body-secondary text-truncate detalhe">${esc(t.url)}</div>`:''}
+            <div class="small text-body-secondary text-truncate detalhe">${esc(t.url)}</div>
             ${t.descricao?`<p class="small text-body-secondary mb-0 mt-2 msg">${esc(t.descricao)}</p>`:''}
           </div>
           <div class="col-12 col-lg-auto d-flex flex-wrap gap-2">
-            ${t.arquivo?`<button class="btn btn-success fw-semibold" data-a="baixar"${baixando.has(t.id)?' disabled':''}>${txtBaixar(t.id)}</button>`:''}
-            ${/^https?:\/\//i.test(t.url)?`<a class="btn ${t.arquivo?'btn-outline-success':'btn-success fw-semibold'}" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Abrir o link de ${esc(t.titulo)}">${ICON_OPEN}Abrir link</a>`:''}
+            <a class="btn btn-success fw-semibold" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(t.titulo)}">${ICON_OPEN}Abrir</a>
+            <button class="btn btn-outline-success" data-a="copiar" aria-label="Copiar o link de ${esc(t.titulo)}">${ICON_COPY}Copiar link</button>
             <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(t.titulo)}">${ICON_EDIT}Editar</button>
           </div>
         </div>
       </div>
-    </article>`).join('');
+    </article>`; }).join('');
 
   $('tempty').innerHTML = tLoading ? '' : tErro && !treinos.length
     ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Não foi possível carregar os treinamentos</h2><p class="text-body-secondary mb-0">Recarregue a página para tentar de novo.</p></div>`
     : !treinos.length
-    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Nenhum treinamento anexado</h2><p class="text-body-secondary">Anexe apostilas, apresentações e gravações dos treinamentos do sistema para a equipe encontrar tudo num lugar só.</p>
-       <button class="btn btn-success fw-semibold" data-e="novo">${ICON_CLIP}Anexar treinamento</button></div>`
+    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Nenhum treinamento ainda</h2><p class="text-body-secondary">Adicione os links das gravações e materiais dos treinamentos do sistema para a equipe encontrar tudo num lugar só.</p>
+       <button class="btn btn-success fw-semibold" data-e="novo">${ICON_PLUS_BTN}Novo treinamento</button></div>`
     : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">Tente outra palavra${tcat?' ou remova o filtro de categoria':''}.</p></div>` : '';
 }
 
 /* armazenamento dos treinamentos */
-const base64 = blob => new Promise((ok,erro)=>{ const fr=new FileReader();
-  fr.onload=()=>ok(String(fr.result).split(',')[1]||''); fr.onerror=()=>erro(new Error('Não foi possível ler o arquivo.')); fr.readAsDataURL(blob); });
 function persistT(lista){ try{ localStorage.setItem(LS_T, JSON.stringify(lista)); }catch(e){ throw new Error('Não há espaço no navegador para salvar.'); } }
 function readLocalT(){ try{ const d=JSON.parse(localStorage.getItem(LS_T)||'[]'); return Array.isArray(d)?d:[]; }catch(e){ return []; } }
-
-// Envia o arquivo novo (se houver) e depois salva o treinamento. "prog" recebe o % enviado.
-async function saveTreino(t, arq, prog){
-  const antigo=treinos.find(x=>x.id===t.id)?.arquivo;
-  if(arq){
-    const a={id:uid(), nome:arq.name.slice(0,200), tipo:(arq.type||'').slice(0,100), tamanho:arq.size, partes:Math.ceil(arq.size/PARTE)};
-    if(local){ const dados=await base64(arq);
-      try{ localStorage.setItem(LS_ARQ+a.id, dados); }catch(e){ throw new Error('Não há espaço no navegador para este arquivo.'); } }
-    else for(let n=0;n<a.partes;n++){ prog(Math.round(n/a.partes*100)); await api({acao:'parte', arquivo:a.id, n, dados:await base64(arq.slice(n*PARTE,(n+1)*PARTE))}, API_T); }
-    prog(100); t.arquivo=a;
-  }
+async function saveTreino(t){
   const lista=[t, ...treinos.filter(x=>x.id!==t.id)];
-  if(local){
-    try{ persistT(lista); }catch(e){ if(arq) localStorage.removeItem(LS_ARQ+t.arquivo.id); throw e; }
-    if(antigo && antigo.id!==t.arquivo?.id) localStorage.removeItem(LS_ARQ+antigo.id);
-  } else await api({acao:'salvar', treinamento:t}, API_T);
+  if(local) persistT(lista); else await api({acao:'salvar', treinamento:t}, API_T);
   treinos=lista; renderT();
 }
 async function delTreino(t){
-  if(!local) await api({acao:'excluir', id:t.id}, API_T);
   const lista=treinos.filter(x=>x.id!==t.id);
-  if(local){ persistT(lista); if(t.arquivo) localStorage.removeItem(LS_ARQ+t.arquivo.id); }
+  if(local) persistT(lista); else await api({acao:'excluir', id:t.id}, API_T);
   treinos=lista; renderT();
 }
 
-// Baixa o arquivo parte por parte, junta tudo e entrega ao navegador com o nome original.
-async function baixar(t){
-  const a=t.arquivo; if(!a || baixando.has(t.id)) return;
-  const marca=()=>{ const b=$('tlist').querySelector(`[data-id="${CSS.escape(t.id)}"] [data-a="baixar"]`); if(b){ b.disabled=baixando.has(t.id); b.innerHTML=txtBaixar(t.id); } };
-  baixando.set(t.id,0); marca();
-  try{
-    let blob;
-    if(local){
-      const b64=localStorage.getItem(LS_ARQ+a.id); if(!b64) throw new Error('Arquivo não encontrado neste navegador.');
-      const bin=atob(b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
-      blob=new Blob([u8],{type:a.tipo||'application/octet-stream'});
-    } else {
-      const partes=[];
-      for(let n=0;n<a.partes;n++){ baixando.set(t.id,Math.round(n/a.partes*100)); marca();
-        const r=await fetch(`${API_T}?arquivo=${encodeURIComponent(a.id)}&parte=${n}`,{cache:'no-store'});
-        if(!r.ok) throw new Error('Não foi possível baixar o arquivo. Tente de novo.');
-        partes.push(await r.arrayBuffer()); }
-      blob=new Blob(partes,{type:a.tipo||'application/octet-stream'});
-    }
-    const url=URL.createObjectURL(blob), el=document.createElement('a');
-    el.href=url; el.download=a.nome; document.body.appendChild(el); el.click(); el.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-  }catch(err){ fail(err); }
-  finally{ baixando.delete(t.id); marca(); }
-}
-
-/* formulário de anexar / editar treinamento */
+/* formulário de novo / editar treinamento */
 makePicker('tC', {
   items:()=>catItems(treinos, catsNovasT, qtdT), icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
   criar:t=>{ const c=t.slice(0,60); if(!catsNovasT.some(x=>mesmoNome(x,c))) catsNovasT.push(c); return c; },
   criarTxt:t=>`Criar categoria “${t}”`,
 });
-
-// Mostra a área para anexar ou o arquivo escolhido (novo ou o que já estava salvo).
-function mostraArq(){
-  const a = arqNovo ? {nome:arqNovo.name, tamanho:arqNovo.size} : (!arqTirado && editT?.arquivo) || null;
-  $('tZona').classList.toggle('d-none',!!a); $('tArq').classList.toggle('d-none',!a);
-  $('tArqInfo').innerHTML = a ? `${tipoArq(a.nome)}<div class="min-w-0"><div class="fw-medium text-truncate">${esc(a.nome)}</div><div class="small text-body-secondary">${tamanho(a.tamanho)}${arqNovo?' · será enviado ao salvar':''}</div></div>` : '';
-}
-function escolheArq(f){
-  if(!f || enviando) return;
-  const max=local?MAX_ARQ_LOCAL:MAX_ARQ;
-  if(!f.size) return showErr('tE','O arquivo está vazio.');
-  if(f.size>max) return showErr('tE',`O arquivo tem ${tamanho(f.size)} e o limite é ${tamanho(max)}. Para arquivos maiores, coloque no Drive e informe o link.`);
-  const usado=treinos.reduce((s,t)=>s+(t.arquivo&&t.id!==editT?.id ? t.arquivo.tamanho : 0),0);
-  if(!local && usado+f.size>MAX_TOTAL) return showErr('tE','Não há mais espaço para arquivos. Exclua treinamentos antigos ou informe um link.');
-  showErr('tE',''); arqNovo=f; arqTirado=false; mostraArq();
-  if(!$('tT').value.trim()) $('tT').value=f.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').trim().slice(0,160);
-}
 function openT(t){
-  editT=t||null; arqNovo=null; arqTirado=false;
-  $('mTreT').textContent=t?'Editar treinamento':'Anexar treinamento';
-  $('tDel').classList.toggle('d-none',!t); confirmaDelT(false,false); showErr('tE','');
+  editT=t||null;
+  $('mTreT').textContent=t?'Editar treinamento':'Novo treinamento';
+  $('tDel').classList.toggle('d-none',!t); confirmaDelT(false,false); showErr('tE',''); delete $('tE').dataset.ok;
   $('tT').value=t?.titulo||''; $('tU').value=t?.url||''; $('tD').value=t?.descricao||'';
   setVal('tC', t?.categoria||(tcat&&tcat!=='Sem categoria'?tcat:''));
-  $('tAH').textContent=`PDF, apresentação, planilha ou qualquer outro arquivo de até ${tamanho(local?MAX_ARQ_LOCAL:MAX_ARQ)}.`;
-  mostraArq(); modal('mTre')?.show();
+  modal('mTre')?.show();
 }
-// Durante o envio o formulário fica travado e o modal não fecha.
-function emEnvio(on){ enviando=on; document.querySelector('#mTre .modal-dialog').inert=on; $('tOk').textContent=on?'Enviando…':'Salvar'; }
-
-$('mTre').addEventListener('shown.bs.modal',()=>(editT?$('tT'):$('tA')).focus());
-$('mTre').addEventListener('hide.bs.modal',e=>{ if(enviando) e.preventDefault(); });
-$('tA').addEventListener('change',()=>{ escolheArq($('tA').files[0]); $('tA').value=''; });
-$('tTroca').onclick=()=>$('tA').click();
-$('tTira').onclick=()=>{ arqNovo=null; arqTirado=true; mostraArq(); $('tA').focus(); };
-// Soltar o arquivo em qualquer parte do modal também anexa.
-$('tZona').addEventListener('dragenter',()=>$('tZona').classList.add('arrastando'));
-$('tZona').addEventListener('dragleave',e=>{ if(!$('tZona').contains(e.relatedTarget)) $('tZona').classList.remove('arrastando'); });
-$('mTre').addEventListener('dragover',e=>e.preventDefault());
-$('mTre').addEventListener('drop',e=>{ e.preventDefault(); $('tZona').classList.remove('arrastando'); escolheArq(e.dataTransfer.files[0]); });
-
-$('fTre').addEventListener('submit', async e=>{ e.preventDefault(); if(enviando) return;
-  const v={titulo:$('tT').value.trim(), categoria:$('tC').value.trim(), url:$('tU').value.trim(), descricao:$('tD').value.trim()};
-  const manter = arqNovo||arqTirado ? null : editT?.arquivo||null;
+$('mTre').addEventListener('shown.bs.modal',()=>$('tT').focus());
+$('tU').addEventListener('input',()=>delete $('tE').dataset.ok);
+$('fTre').addEventListener('submit', async e=>{ e.preventDefault();
+  const v={titulo:$('tT').value.trim(), url:$('tU').value.trim(), categoria:$('tC').value.trim(), descricao:$('tD').value.trim()};
   if(!v.titulo) return showErr('tE','Informe o título.');
-  if(v.url && !/^https?:\/\/\S+$/i.test(v.url)) return showErr('tE','O link precisa começar com https://');
-  if(!arqNovo && !manter && !v.url) return showErr('tE','Anexe um arquivo ou informe um link.');
-  const t={...(editT||{}), ...v, id:editT?.id||uid(), criadoEm:editT?.criadoEm||Date.now(), arquivo:manter};
-  showErr('tE',''); emEnvio(true);
-  try{
-    await saveTreino(t, arqNovo, pct=>{ $('tOk').textContent=`Enviando ${pct}%`; });
-    emEnvio(false); modal('mTre')?.hide(); toast(editT?'Treinamento atualizado':'Treinamento anexado');
-  }catch(err){ showErr('tE', err?.message||'Não foi possível salvar. Tente de novo.'); }
-  finally{ if(enviando) emEnvio(false); }
+  if(!/^https?:\/\/\S+$/i.test(v.url)) return showErr('tE','O link precisa começar com https://');
+  const dup=treinos.find(x=>x.url===v.url && x.id!==editT?.id);
+  if(dup && !$('tE').dataset.ok){ $('tE').dataset.ok='1'; return showErr('tE',`Este link já está salvo como “${dup.titulo}”. Clique em Salvar de novo para manter os dois.`); }
+  const t={...(editT||{}), ...v, id:editT?.id||uid(), criadoEm:editT?.criadoEm||Date.now()};
+  try{ await saveTreino(t); modal('mTre')?.hide(); toast(editT?'Treinamento atualizado':'Treinamento salvo'); }
+  catch(err){ showErr('tE', err?.message||'Não foi possível salvar. Tente de novo.'); }
 });
 const confirmaDelT=makeConfirma('tDel', {nome:()=>editT.titulo, excluir:()=>delTreino(editT), msg:'Treinamento excluído'});
 
@@ -539,9 +467,24 @@ $('tNew').onclick=()=>openT();
 $('tq').addEventListener('input',renderT);
 $('tq').addEventListener('keydown',e=>{ if(e.key==='Escape'){ $('tq').value=''; renderT(); } });
 $('tcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; tcat=b.dataset.c===tcat?'':b.dataset.c; renderT(); });
-$('tlist').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const t=treinos.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!t) return;
-  if(b.dataset.a==='edit') openT(t); else baixar(t); });
+$('tlist').addEventListener('click',async e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const t=treinos.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!t) return;
+  if(b.dataset.a==='edit') return openT(t);
+  toast(await copy(t.url) ? 'Link do treinamento copiado' : 'O navegador bloqueou a cópia'); });
 $('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); });
+
+/* ---------- cabeçalho ---------- */
+// Números da seção em "pílulas" logo abaixo do título.
+function stats(id, carregando, itens){
+  $(id).innerHTML = carregando ? '<span class="stat carregando">Carregando…</span>'
+    : itens.map(([n,um,varios],i)=>`<span class="stat">${i?'':'<span class="ponto" aria-hidden="true"></span>'}<strong>${n}</strong> ${n===1?um:varios}</span>`).join(' ');
+}
+// Ao rolar, o cabeçalho fica compacto. Margem entre ligar e desligar para não ficar piscando.
+let rolou=false;
+addEventListener('scroll',()=>{
+  const y=scrollY, sobra=document.documentElement.scrollHeight-innerHeight;
+  const novo = rolou ? y>8 : y>72 && sobra>240;
+  if(novo!==rolou){ rolou=novo; document.body.classList.toggle('rolou',rolou); }
+},{passive:true});
 
 /* ---------- navegação pela barra lateral ---------- */
 // A seção aberta fica no endereço (#videos ou #treinamentos), então recarregar a página mantém a aba.

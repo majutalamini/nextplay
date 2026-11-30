@@ -36,21 +36,25 @@
 
 <!-- Seção: vídeos -->
 <section id="secVideos" aria-labelledby="hVid">
-  <header class="topo border-bottom">
-    <div class="pagina py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-      <div>
-        <h1 class="h4 fw-bold mb-0" id="hVid">Vídeos</h1>
-        <p class="small text-body-secondary mb-0" id="count">Carregando…</p>
+  <header class="topo">
+    <div class="pagina topo-in">
+      <div class="topo-titulo">
+        <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
+        <div class="min-w-0">
+          <h1 class="topo-h1" id="hVid">Vídeos</h1>
+          <div class="recolhe"><p class="topo-sub">Encontre o vídeo certo e copie a mensagem pronta para o cliente.</p></div>
+        </div>
       </div>
-      <div class="d-flex flex-wrap gap-2">
-        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mImp">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg>Importar lista</button>
-        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mCfg">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>Mensagem padrão</button>
+      <div class="topo-acoes">
+        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mImp" title="Importar lista" aria-label="Importar lista">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg><span class="d-none d-md-inline">Importar lista</span></button>
+        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mCfg" title="Mensagem padrão" aria-label="Mensagem padrão">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="d-none d-md-inline">Mensagem padrão</span></button>
         <button class="btn btn-success fw-semibold" id="bNew">
           <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo vídeo</button>
       </div>
     </div>
+    <div class="pagina recolhe"><div class="topo-stats" id="count" aria-live="polite"></div></div>
   </header>
 
   <div class="pagina py-4 py-md-5">
@@ -84,22 +88,28 @@
 
 <!-- Seção: treinamentos -->
 <section id="secTre" aria-labelledby="hTre" hidden>
-  <header class="topo border-bottom">
-    <div class="pagina py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-      <div>
-        <h1 class="h4 fw-bold mb-0" id="hTre">Treinamentos</h1>
-        <p class="small text-body-secondary mb-0" id="tcount">Carregando…</p>
+  <header class="topo">
+    <div class="pagina topo-in">
+      <div class="topo-titulo">
+        <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg></span>
+        <div class="min-w-0">
+          <h1 class="topo-h1" id="hTre">Treinamentos</h1>
+          <div class="recolhe"><p class="topo-sub">Links das gravações e materiais dos treinamentos do sistema.</p></div>
+        </div>
       </div>
-      <button class="btn btn-success fw-semibold" id="tNew">
-        <svg class="ic" viewBox="0 0 24 24"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>Anexar treinamento</button>
+      <div class="topo-acoes">
+        <button class="btn btn-success fw-semibold" id="tNew">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo treinamento</button>
+      </div>
     </div>
+    <div class="pagina recolhe"><div class="topo-stats" id="tcount" aria-live="polite"></div></div>
   </header>
 
   <div class="pagina py-4 py-md-5">
     <section class="busca mx-auto mb-4">
       <div class="input-group input-group-lg">
         <span class="input-group-text"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-        <input id="tq" type="search" class="form-control" placeholder="Buscar treinamento por título, descrição ou arquivo…" autocomplete="off" aria-label="Buscar treinamentos">
+        <input id="tq" type="search" class="form-control" placeholder="Buscar treinamento por título, descrição ou categoria…" autocomplete="off" aria-label="Buscar treinamentos">
       </div>
     </section>
 
@@ -189,35 +199,21 @@
   </div>
 </div>
 
-<!-- Modal: anexar / editar treinamento -->
+<!-- Modal: novo / editar treinamento -->
 <div class="modal fade" id="mTre" tabindex="-1" aria-labelledby="mTreT" aria-hidden="true" data-bs-backdrop="static">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <form class="modal-content" id="fTre" novalidate>
-      <div class="modal-header"><h2 class="modal-title h5" id="mTreT">Anexar treinamento</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-header"><h2 class="modal-title h5" id="mTreT">Novo treinamento</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-body d-flex flex-column gap-3">
-        <div>
-          <div class="form-label" id="tAL">Arquivo</div>
-          <label class="anexo" id="tZona" for="tA">
-            <input type="file" id="tA" class="visually-hidden" aria-labelledby="tAL" aria-describedby="tAH">
-            <span class="anexo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v3h16v-3"/></svg></span>
-            <span class="fw-medium">Arraste o arquivo aqui ou <span class="sublinhado">escolha no computador</span></span>
-          </label>
-          <div class="anexo-arq d-none" id="tArq">
-            <div class="d-flex align-items-center gap-3 min-w-0 flex-fill" id="tArqInfo"></div>
-            <button type="button" class="btn btn-sm btn-outline-light" id="tTroca">Trocar</button>
-            <button type="button" class="btn btn-sm btn-link text-body-secondary" id="tTira">Remover</button>
-          </div>
-          <div class="form-text" id="tAH">PDF, apresentação, planilha ou qualquer outro arquivo de até 20 MB.</div>
-        </div>
         <div><label class="form-label" for="tT">Título do treinamento</label><input class="form-control" id="tT" required maxlength="160" placeholder="Treinamento de cobrança recorrente"></div>
+        <div><label class="form-label" for="tU">Link</label><input class="form-control" id="tU" type="url" required maxlength="2000" placeholder="https://…"><div class="form-text">Gravação, pasta no Drive, Loom, YouTube ou página do treinamento.</div></div>
         <div><label class="form-label" for="tCBtn">Categoria</label><input type="hidden" id="tC"></div>
-        <div><label class="form-label" for="tU">Link <span class="text-body-secondary fw-normal">(opcional)</span></label><input class="form-control" id="tU" type="url" maxlength="2000" placeholder="https://…"><div class="form-text">Gravação, pasta no Drive ou página do treinamento. Informe um arquivo, um link ou os dois.</div></div>
         <div><label class="form-label" for="tD">Descrição <span class="text-body-secondary fw-normal">(opcional)</span></label><textarea class="form-control" id="tD" rows="3" maxlength="1000" placeholder="O que o treinamento cobre e para quem é."></textarea></div>
         <div class="alert alert-danger py-2 mb-0 d-none" id="tE"></div>
       </div>
       <div class="modal-footer justify-content-between">
         <button type="button" class="btn btn-outline-danger d-none" id="tDel">Excluir</button>
-        <div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit" id="tOk">Salvar</button></div>
+        <div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit">Salvar</button></div>
       </div>
     </form>
   </div>
@@ -225,7 +221,7 @@
     <div class="confirma-card">
       <div class="confirma-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></div>
       <h3 class="h5 fw-bold mb-2" id="tDelT">Excluir este treinamento?</h3>
-      <p class="text-body-secondary mb-4" id="tDelD"><strong class="text-body" id="tDelNome"></strong> e o arquivo anexado serão removidos. Isso não pode ser desfeito.</p>
+      <p class="text-body-secondary mb-4" id="tDelD"><strong class="text-body" id="tDelNome"></strong> será removido da biblioteca. Isso não pode ser desfeito.</p>
       <div class="d-flex gap-2 justify-content-center">
         <button type="button" class="btn btn-outline-light flex-fill" id="tDelNo">Cancelar</button>
         <button type="button" class="btn btn-danger fw-semibold flex-fill" id="tDelOk">Sim, excluir</button>

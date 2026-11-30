@@ -66,8 +66,44 @@ body { min-height: 100vh; overflow-x: clip; }
 .lateral-link .ic { margin: 0; flex: none; }
 .lateral-qtd { margin-left: auto; font-size: .75rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
 
-/* Cabeçalho de cada seção */
-.topo { position: sticky; top: 0; z-index: 10; background: rgba(14, 14, 16, .85); backdrop-filter: blur(10px); }
+/* Cabeçalho de cada seção: ícone, título, descrição, números e ações.
+   Ao rolar a página ele fica compacto (só título e ações), para sobrar espaço para a lista. */
+.topo {
+  position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--bs-border-color);
+  background: linear-gradient(180deg, rgba(24, 24, 27, .92), rgba(14, 14, 16, .88)); backdrop-filter: blur(12px);
+}
+.topo-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; transition: padding .2s ease; }
+.topo-titulo { display: flex; align-items: center; gap: .9rem; min-width: 0; }
+.topo-ic {
+  width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; color: var(--acento);
+  background: radial-gradient(circle at 30% 20%, rgba(74, 222, 128, .18), rgba(74, 222, 128, .04) 70%);
+  border: 1px solid rgba(74, 222, 128, .22); transition: width .2s ease, height .2s ease;
+}
+.topo-ic .ic { width: 20px; height: 20px; margin: 0; }
+.topo-h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; transition: font-size .2s ease; }
+.topo-sub { margin: .2rem 0 0; font-size: .9rem; color: var(--bs-secondary-color); }
+.topo-acoes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.topo-acoes .btn { display: inline-flex; align-items: center; gap: .4rem; }
+.topo-acoes .btn .ic { margin: 0; }
+.topo-stats { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: 1rem; min-height: 2.6rem; }
+.stat {
+  display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .7rem; border-radius: 999px;
+  font-size: .8rem; color: var(--bs-secondary-color); background: rgba(255, 255, 255, .03); border: 1px solid var(--bs-border-color);
+}
+.stat strong { color: var(--bs-body-color); font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat .ponto { width: 6px; height: 6px; border-radius: 50%; background: var(--acento); }
+.stat.carregando { animation: pulsa 1.2s ease-in-out infinite; }
+@keyframes pulsa { 50% { opacity: .45; } }
+/* Bloco que recolhe suavemente quando o cabeçalho fica compacto */
+.recolhe { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .2s ease, opacity .2s ease; }
+.recolhe > * { overflow: hidden; min-height: 0; }
+@media (min-width: 992px) {
+  .rolou .topo-in { padding-block: .75rem; }
+  .rolou .topo-ic { width: 36px; height: 36px; }
+  .rolou .topo-h1 { font-size: 1.15rem; }
+  .rolou .recolhe { grid-template-rows: 0fr; opacity: 0; }
+  .rolou .topo-stats { padding-bottom: 0; min-height: 0; }
+}
 .logo {
   width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
   background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color);
@@ -171,36 +207,13 @@ mark { border-radius: 4px; padding: 0 2px; }
 .prev { background: var(--bs-secondary-bg); border: 1px dashed var(--bs-border-color); white-space: pre-line; overflow-wrap: anywhere; font-size: .925rem; }
 #iT { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-/* Treinamentos: ícone com o tipo do arquivo */
+/* Treinamentos: ícone do link, com cor fixa por plataforma (YouTube, Drive…) */
 .tipo {
-  width: 44px; height: 52px; border-radius: 8px; flex: none; display: grid; place-items: center;
-  font-size: .66rem; font-weight: 700; letter-spacing: .04em;
-  color: hsl(var(--h) 70% 80%); background: hsl(var(--h) 25% 16%); border: 1px solid hsl(var(--h) 25% 28%);
+  width: 44px; height: 44px; border-radius: 10px; flex: none; display: grid; place-items: center;
+  color: hsl(var(--h) 70% 78%); background: hsl(var(--h) 25% 15%); border: 1px solid hsl(var(--h) 25% 26%);
 }
 .tipo .ic { width: 18px; height: 18px; margin: 0; }
-.tipo.link { color: var(--bs-secondary-color); background: var(--bs-secondary-bg); border-color: var(--bs-border-color); }
 .treino .detalhe { max-width: 60ch; }
-
-/* Área para anexar o arquivo */
-.anexo {
-  display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 1.5rem 1rem; margin: 0;
-  text-align: center; font-size: .925rem; cursor: pointer;
-  background: var(--bs-secondary-bg); border: 1px dashed #3f3f46; border-radius: 12px;
-  transition: border-color .15s, background-color .15s;
-}
-.anexo:hover, .anexo.arrastando { border-color: #71717a; background: #1f1f23; }
-.anexo:focus-within { border-color: #52525b; box-shadow: 0 0 0 .2rem rgba(255, 255, 255, .08); }
-.anexo .sublinhado { text-decoration: underline; text-underline-offset: 3px; }
-.anexo-ic {
-  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
-  color: var(--bs-secondary-color); background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
-}
-.anexo-ic .ic { margin: 0; }
-.anexo-arq {
-  display: flex; align-items: center; gap: .5rem; padding: .75rem;
-  background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color); border-radius: 12px;
-}
-.anexo-arq .tipo { width: 36px; height: 42px; }
 
 /* Estado vazio */
 .vazio { border: 1px dashed var(--bs-border-color); }
@@ -222,5 +235,5 @@ mark { border-radius: 4px; padding: 0 2px; }
   .lateral-link[aria-current=page] { box-shadow: none; }
   .topo { position: static; }
 }
-@media (max-width: 575.98px) { .video .url, .treino .detalhe { max-width: 100%; } .marca-txt { display: none; } .pagina { padding-inline: 1rem; } }
-@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link, .anexo { transition: none; } .picker-menu, .confirma, .confirma-card { animation: none; } }
+@media (max-width: 575.98px) { .video .url, .treino .detalhe { max-width: 100%; } .marca-txt { display: none; } .pagina { padding-inline: 1rem; } .topo-sub { display: none; } .topo-acoes { width: 100%; } .topo-acoes #bNew, .topo-acoes #tNew { flex: 1; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link, .topo-in, .topo-ic, .topo-h1, .recolhe { transition: none; } .stat.carregando { animation: none; } .picker-menu, .confirma, .confirma-card { animation: none; } }
