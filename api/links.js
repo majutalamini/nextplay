@@ -10,22 +10,11 @@
 // POST /api/links { acao: 'modelo',  texto }
 // POST /api/links { acao: 'dono',    nome }   (cria um novo dono)
 
-const DB_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const { DB_URL, sql, str } = require('./_db');
+
 const MAX_LINKS = 5000;
 const DONOS_INICIAIS = ['Kauã', 'Maria Julia', 'Central de ajuda'];
 const MAX_DONOS = 100;
-
-async function sql(query, params = []) {
-  const host = new URL(DB_URL).hostname;
-  const r = await fetch(`https://${host}/sql`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Neon-Connection-String': DB_URL },
-    body: JSON.stringify({ query, params }),
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.message || `Erro no banco (${r.status})`);
-  return data.rows || [];
-}
 
 let ready = null;
 function setup() {
@@ -43,7 +32,6 @@ function setup() {
   return ready;
 }
 
-const str = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 const listDonos = async () => (await sql('SELECT nome FROM donos ORDER BY criado_em, nome')).map(r => r.nome);
 
 function clean(l, donos) {

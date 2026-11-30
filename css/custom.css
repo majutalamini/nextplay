@@ -1,4 +1,4 @@
-/* Ajustes visuais da Biblioteca de vídeos que o Bootstrap não oferece.
+/* Ajustes visuais da Biblioteca (vídeos e treinamentos) que o Bootstrap não oferece.
    Carregado depois do Bootstrap para poder sobrescrever.
    Visual minimalista: tons neutros, sem brilhos, verde só como detalhe. */
 
@@ -41,7 +41,32 @@ body { min-height: 100vh; overflow-x: clip; }
 .text-bg-success { color: var(--bs-secondary-color) !important; background: var(--bs-secondary-bg) !important; border: 1px solid var(--bs-border-color); font-weight: 500; }
 .text-success { color: var(--acento) !important; }
 
-/* Cabeçalho */
+/* Estrutura: barra lateral + conteúdo */
+.app { display: flex; min-height: 100vh; }
+.conteudo { flex: 1; min-width: 0; }
+.pagina { width: 100%; max-width: 1140px; margin-inline: auto; padding-inline: 1.5rem; }
+.min-w-0 { min-width: 0; }
+
+/* Barra lateral */
+.lateral {
+  position: sticky; top: 0; z-index: 20; height: 100vh; width: 240px; flex: none;
+  display: flex; flex-direction: column; gap: 1.75rem; padding: 1.25rem .875rem;
+  background: var(--bs-tertiary-bg); border-right: 1px solid var(--bs-border-color);
+}
+.marca { display: flex; align-items: center; gap: .75rem; padding: 0 .5rem; color: var(--bs-body-color); text-decoration: none; }
+.marca:hover { color: #fff; }
+.lateral-nav { display: flex; flex-direction: column; gap: .25rem; }
+.lateral-link {
+  display: flex; align-items: center; gap: .65rem; padding: .55rem .75rem; border-radius: 8px;
+  color: var(--bs-secondary-color); text-decoration: none; font-weight: 500; font-size: .925rem;
+  transition: background-color .15s, color .15s;
+}
+.lateral-link:hover { color: var(--bs-body-color); background: var(--bs-secondary-bg); }
+.lateral-link[aria-current=page] { color: #fff; background: #27272a; box-shadow: inset 2px 0 0 var(--acento); }
+.lateral-link .ic { margin: 0; flex: none; }
+.lateral-qtd { margin-left: auto; font-size: .75rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+
+/* Cabeçalho de cada seção */
 .topo { position: sticky; top: 0; z-index: 10; background: rgba(14, 14, 16, .85); backdrop-filter: blur(10px); }
 .logo {
   width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
@@ -139,12 +164,43 @@ mark { border-radius: 4px; padding: 0 2px; }
   color: #f87171; background: rgba(248, 113, 113, .12); border: 1px solid rgba(248, 113, 113, .25);
 }
 .confirma-ic .ic { width: 22px; height: 22px; margin: 0; }
-#fDelNome { overflow-wrap: anywhere; }
+#fDelNome, #tDelNome { overflow-wrap: anywhere; }
 @keyframes confirma-fundo { from { opacity: 0; } }
 @keyframes confirma-in { from { opacity: 0; transform: scale(.96); } }
 
 .prev { background: var(--bs-secondary-bg); border: 1px dashed var(--bs-border-color); white-space: pre-line; overflow-wrap: anywhere; font-size: .925rem; }
 #iT { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* Treinamentos: ícone com o tipo do arquivo */
+.tipo {
+  width: 44px; height: 52px; border-radius: 8px; flex: none; display: grid; place-items: center;
+  font-size: .66rem; font-weight: 700; letter-spacing: .04em;
+  color: hsl(var(--h) 70% 80%); background: hsl(var(--h) 25% 16%); border: 1px solid hsl(var(--h) 25% 28%);
+}
+.tipo .ic { width: 18px; height: 18px; margin: 0; }
+.tipo.link { color: var(--bs-secondary-color); background: var(--bs-secondary-bg); border-color: var(--bs-border-color); }
+.treino .detalhe { max-width: 60ch; }
+
+/* Área para anexar o arquivo */
+.anexo {
+  display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 1.5rem 1rem; margin: 0;
+  text-align: center; font-size: .925rem; cursor: pointer;
+  background: var(--bs-secondary-bg); border: 1px dashed #3f3f46; border-radius: 12px;
+  transition: border-color .15s, background-color .15s;
+}
+.anexo:hover, .anexo.arrastando { border-color: #71717a; background: #1f1f23; }
+.anexo:focus-within { border-color: #52525b; box-shadow: 0 0 0 .2rem rgba(255, 255, 255, .08); }
+.anexo .sublinhado { text-decoration: underline; text-underline-offset: 3px; }
+.anexo-ic {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--bs-secondary-color); background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
+}
+.anexo-ic .ic { margin: 0; }
+.anexo-arq {
+  display: flex; align-items: center; gap: .5rem; padding: .75rem;
+  background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color); border-radius: 12px;
+}
+.anexo-arq .tipo { width: 36px; height: 42px; }
 
 /* Estado vazio */
 .vazio { border: 1px dashed var(--bs-border-color); }
@@ -154,5 +210,17 @@ mark { border-radius: 4px; padding: 0 2px; }
 .aviso .toast.text-bg-success { color: #0e0e10 !important; background: #f4f4f5 !important; border: 0; }
 .aviso .btn-close-white { filter: none; }
 
-@media (max-width: 575.98px) { .video .url { max-width: 100%; } .topo { position: static; } }
-@media (prefers-reduced-motion: reduce) { .video, .busca .input-group { transition: none; } .picker-menu, .confirma, .confirma-card { animation: none; } }
+/* Telas menores: a barra lateral vira uma barra no topo */
+@media (max-width: 991.98px) {
+  .app { flex-direction: column; }
+  .lateral {
+    height: auto; width: auto; flex-direction: row; align-items: center; gap: 1rem; padding: .625rem 1rem;
+    border-right: 0; border-bottom: 1px solid var(--bs-border-color); background: rgba(14, 14, 16, .9); backdrop-filter: blur(10px);
+  }
+  .lateral-nav { flex-direction: row; flex: 1; overflow-x: auto; }
+  .lateral-link { flex: none; }
+  .lateral-link[aria-current=page] { box-shadow: none; }
+  .topo { position: static; }
+}
+@media (max-width: 575.98px) { .video .url, .treino .detalhe { max-width: 100%; } .marca-txt { display: none; } .pagina { padding-inline: 1rem; } }
+@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link, .anexo { transition: none; } .picker-menu, .confirma, .confirma-card { animation: none; } }

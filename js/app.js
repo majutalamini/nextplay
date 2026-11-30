@@ -1,4 +1,5 @@
-// Biblioteca de vídeos: busca, categorias, cadastro e cópia com mensagem.
+// Biblioteca: vídeos (busca, categorias, cadastro e cópia com mensagem) e treinamentos (arquivos e links anexados),
+// com uma barra lateral para navegar entre as duas seções.
 // Os componentes visuais (modais e toast) são do Bootstrap 5; aqui fica só a lógica da aplicação.
 {
 const $ = id => document.getElementById(id);
@@ -69,12 +70,17 @@ function message(l){
 }
 
 /* ---------- tela ---------- */
-function cats(){ const m=new Map(); for(const l of links){ const c=(l.categoria||'').trim()||'Sem categoria'; m.set(c,(m.get(c)||0)+1); } return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')); }
+function cats(lista=links){ const m=new Map(); for(const l of lista){ const c=(l.categoria||'').trim()||'Sem categoria'; m.set(c,(m.get(c)||0)+1); } return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')); }
+// Botões de filtro por categoria ("Todos" + uma por categoria, com a quantidade).
+function chips(cs, total, atual){
+  return [['',total],...cs].map(([c,n])=>{ const on=c===atual;
+    return `<button type="button" class="btn btn-sm rounded-pill ${on?'btn-success':'btn-outline-secondary'}" data-c="${esc(c)}" aria-pressed="${on}">${c?esc(c):'Todos'} <span class="badge rounded-pill ${on?'text-bg-dark':'text-bg-secondary'} ms-1">${n}</span></button>`; }).join('');
+}
 
 function render(){
   const toks=words($('q').value.trim()).filter(w=>!STOP.has(w)), sort=$('sort').value, cs=cats();
-  $('cats').innerHTML = [['',links.length],...cs].map(([c,n])=>{ const on=c===cat;
-    return `<button type="button" class="btn btn-sm rounded-pill ${on?'btn-success':'btn-outline-secondary'}" data-c="${esc(c)}" aria-pressed="${on}">${c?esc(c):'Todos'} <span class="badge rounded-pill ${on?'text-bg-dark':'text-bg-secondary'} ms-1">${n}</span></button>`; }).join('');
+  $('cats').innerHTML = chips(cs, links.length, cat);
+  $('nVid').textContent = links.length || '';
   $('count').textContent = links.length ? `${links.length} vídeo${links.length>1?'s':''} · ${cs.length} categoria${cs.length>1?'s':''}` : 'Nenhum vídeo salvo ainda';
 
   const r = links.filter(l=>!cat || ((l.categoria||'').trim()||'Sem categoria')===cat).map(l=>({l,...score(l,toks)})).filter(x=>x.s>0);
@@ -116,8 +122,8 @@ function render(){
 // Na Vercel os dados ficam no banco (api/links.js); aberto direto do computador, no navegador.
 const API='/api/links';
 function persist(){ try{ localStorage.setItem('videoteca', JSON.stringify({links,tpl,donos})); }catch(e){} }
-async function api(body){
-  const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function api(body, url=API){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(d.erro||'Não foi possível salvar. Tente de novo.');
   return d;
@@ -160,10 +166,11 @@ function donoItems(){
   const n=new Map(); for(const l of links) if(l.dono) n.set(l.dono,(n.get(l.dono)||0)+1);
   return donos.map(d=>({value:d, label:d, icon:avatar(d), meta:n.has(d)?qtd(n.get(d)):''}));
 }
-function catItems(){
-  const m=new Map(cats().filter(([c])=>c!=='Sem categoria'));
-  for(const c of catsNovas) if(![...m.keys()].some(k=>mesmoNome(k,c))) m.set(c,0);
-  return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([c,n])=>({value:c, label:c, icon:corCat(c), meta:n?qtd(n):'nova'}));
+// Também usada pelos treinamentos, com a lista, as categorias novas e o texto de quantidade deles.
+function catItems(lista=links, novas=catsNovas, conta=qtd){
+  const m=new Map(cats(lista).filter(([c])=>c!=='Sem categoria'));
+  for(const c of novas) if(![...m.keys()].some(k=>mesmoNome(k,c))) m.set(c,0);
+  return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([c,n])=>({value:c, label:c, icon:corCat(c), meta:n?conta(n):'nova'}));
 }
 async function addDono(nome){
   const igual=donos.find(d=>mesmoNome(d,nome));
@@ -275,7 +282,7 @@ for(const id of ['fD','iD']) makePicker(id, {
   erro:e=>showErr(id==='fD'?'fE':'iE', e.message||'Não foi possível adicionar o dono.'),
 });
 for(const id of ['fC','iC']) makePicker(id, {
-  items:catItems, icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
+  items:()=>catItems(), icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
   criar:t=>{ const c=t.slice(0,60); if(!catsNovas.some(x=>mesmoNome(x,c))) catsNovas.push(c); return c; },
   criarTxt:t=>`Criar categoria “${t}”`,
   onChange:()=>{ if(id==='fC') prevLink(); },
@@ -301,20 +308,24 @@ $('fLink').addEventListener('submit', async e=>{ e.preventDefault(); const v=for
   try{ await saveLink(l); modal('mLink')?.hide(); toast(editing?'Vídeo atualizado':'Vídeo salvo'); }catch(err){ fail(err); } });
 /* ---------- confirmação de exclusão ---------- */
 // Abre no centro da tela por cima do formulário; enquanto aberta, o formulário fica inerte.
-function confirmaDel(abrir, focar=true){
-  $('fDelBox').classList.toggle('d-none',!abrir);
-  document.querySelector('#mLink .modal-dialog').inert=abrir;
-  $('fDelOk').disabled=false;
-  if(abrir){ $('fDelNome').textContent=`“${editing.titulo}”`; $('fDelNo').focus(); }
-  else if(focar) $('fDel').focus();
+// "p" é o prefixo dos ids: p (botão Excluir), p+'Box', p+'Nome', p+'No' e p+'Ok'.
+function makeConfirma(p, o){
+  const box=$(p+'Box'), mod=box.closest('.modal'), dlg=mod.querySelector('.modal-dialog');
+  function set(abrir, focar=true){
+    box.classList.toggle('d-none',!abrir); dlg.inert=abrir; $(p+'Ok').disabled=false;
+    if(abrir){ $(p+'Nome').textContent=`“${o.nome()}”`; $(p+'No').focus(); }
+    else if(focar) $(p).focus();
+  }
+  $(p).onclick=()=>set(true);
+  $(p+'No').onclick=()=>set(false);
+  box.addEventListener('click',e=>{ if(e.target===e.currentTarget) set(false); });  // clique no fundo escuro cancela
+  box.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); set(false); } });
+  mod.addEventListener('hidden.bs.modal',()=>set(false,false));
+  $(p+'Ok').onclick=async()=>{ $(p+'Ok').disabled=true;
+    try{ await o.excluir(); modal(mod.id)?.hide(); toast(o.msg); }catch(err){ $(p+'Ok').disabled=false; fail(err); } };
+  return set;
 }
-$('fDel').onclick=()=>confirmaDel(true);
-$('fDelNo').onclick=()=>confirmaDel(false);
-$('fDelBox').addEventListener('click',e=>{ if(e.target===e.currentTarget) confirmaDel(false); });  // clique no fundo escuro cancela
-$('fDelBox').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); confirmaDel(false); } });
-$('mLink').addEventListener('hidden.bs.modal',()=>confirmaDel(false,false));
-$('fDelOk').onclick=async()=>{ $('fDelOk').disabled=true;
-  try{ await delLink(editing.id); modal('mLink')?.hide(); toast('Vídeo excluído'); }catch(err){ $('fDelOk').disabled=false; fail(err); } };
+const confirmaDel=makeConfirma('fDel', {nome:()=>editing.titulo, excluir:()=>delLink(editing.id), msg:'Vídeo excluído'});
 
 /* ---------- mensagem padrão ---------- */
 function prevCfg(){ $('cP').textContent=message({titulo:'Cancelar um título financeiro', url:'https://youtu.be/exemplo', categoria:'Next Fit Pay', mensagem:$('cT').value}); }
@@ -342,22 +353,227 @@ $('fImp').addEventListener('submit', async e=>{ e.preventDefault(); const def=$(
   try{ await saveMany(out); modal('mImp')?.hide(); $('iT').value='';
     toast(`${out.length} vídeo${out.length>1?'s':''} importado${out.length>1?'s':''}${bad?` · ${bad} linha(s) ignorada(s)`:''}`); }catch(err){ fail(err); } });
 
+/* ---------- treinamentos ---------- */
+// Cada treinamento tem um arquivo anexado, um link, ou os dois.
+// Na nuvem o arquivo vai em partes de 2 MB (a Vercel limita cada requisição a 4,5 MB); no modo local fica no navegador.
+const API_T='/api/treinamentos', MB=1024*1024, PARTE=2*MB, MAX_ARQ=20*MB, MAX_ARQ_LOCAL=2*MB, MAX_TOTAL=300*MB;
+const LS_T='videoteca-treinamentos', LS_ARQ='videoteca-arquivo-';
+const ICON_DOWN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>';
+const ICON_FILE='<svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>';
+const ICON_CLIP='<svg class="ic" viewBox="0 0 24 24"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>';
+
+let treinos=[], tcat='', editT=null, tLoading=true, tErro=false, arqNovo=null, arqTirado=false, enviando=false;
+let catsNovasT=[];          // categorias de treinamento criadas no seletor que ainda não têm treinamento salvo
+const baixando=new Map();   // id do treinamento -> % já baixado
+
+const tamanho = b => b<1024 ? `${b} B` : b<MB ? `${Math.round(b/1024)} KB` : `${(b/MB).toLocaleString('pt-BR',{maximumFractionDigits:1})} MB`;
+const extensao = nome => (/\.([a-z0-9]{1,5})$/i.exec(nome||'')?.[1]||'').toUpperCase();
+const qtdT = n => `${n} treinamento${n===1?'':'s'}`;
+// Quadradinho com a extensão do arquivo (PDF, PPTX…), com cor fixa por tipo.
+function tipoArq(nome){ const e=extensao(nome); return `<span class="tipo" style="--h:${hue(e||'arquivo')}" aria-hidden="true">${e?esc(e):ICON_FILE}</span>`; }
+const txtBaixar = id => ICON_DOWN+(baixando.has(id) ? `Baixando ${baixando.get(id)}%` : 'Baixar');
+
+function renderT(){
+  const toks=words($('tq').value.trim()).filter(w=>!STOP.has(w)), cs=cats(treinos);
+  $('tcats').innerHTML = chips(cs, treinos.length, tcat);
+  $('nTre').textContent = treinos.length || '';
+  $('tcount').textContent = tLoading ? 'Carregando…' : treinos.length ? `${qtdT(treinos.length)} · ${cs.length} categoria${cs.length>1?'s':''}` : 'Nenhum treinamento anexado ainda';
+
+  const r = treinos.filter(t=>!tcat || ((t.categoria||'').trim()||'Sem categoria')===tcat)
+    .map(t=>({t,...score({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${t.arquivo?.nome||''}`}, toks)}))
+    .filter(x=>x.s>0)
+    .sort(toks.length ? (a,b)=>b.s-a.s||a.t.titulo.localeCompare(b.t.titulo,'pt-BR') : (a,b)=>(b.t.criadoEm||0)-(a.t.criadoEm||0));
+  $('tinfo').textContent = toks.length||tcat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
+
+  $('tlist').innerHTML = r.map(({t,m})=>`
+    <article class="card video treino border rounded-4" data-id="${esc(t.id)}">
+      <div class="card-body p-3 p-md-4">
+        <div class="row g-3 align-items-center">
+          <div class="col-auto">${t.arquivo ? tipoArq(t.arquivo.nome) : `<span class="tipo link" aria-hidden="true">${ICON_LINK}</span>`}</div>
+          <div class="col min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <span class="badge rounded-pill text-bg-success">${esc(t.categoria||'Sem categoria')}</span>
+              <span class="small text-body-secondary">Anexado em ${new Date(t.criadoEm).toLocaleDateString('pt-BR')}</span>
+            </div>
+            <h3 class="h6 fw-semibold mb-1">${highlight(t.titulo,m)}</h3>
+            ${t.arquivo?`<div class="small text-body-secondary text-truncate detalhe">${esc(t.arquivo.nome)} · ${tamanho(t.arquivo.tamanho)}</div>`:''}
+            ${t.url?`<div class="small text-body-secondary text-truncate detalhe">${esc(t.url)}</div>`:''}
+            ${t.descricao?`<p class="small text-body-secondary mb-0 mt-2 msg">${esc(t.descricao)}</p>`:''}
+          </div>
+          <div class="col-12 col-lg-auto d-flex flex-wrap gap-2">
+            ${t.arquivo?`<button class="btn btn-success fw-semibold" data-a="baixar"${baixando.has(t.id)?' disabled':''}>${txtBaixar(t.id)}</button>`:''}
+            ${/^https?:\/\//i.test(t.url)?`<a class="btn ${t.arquivo?'btn-outline-success':'btn-success fw-semibold'}" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Abrir o link de ${esc(t.titulo)}">${ICON_OPEN}Abrir link</a>`:''}
+            <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(t.titulo)}">${ICON_EDIT}Editar</button>
+          </div>
+        </div>
+      </div>
+    </article>`).join('');
+
+  $('tempty').innerHTML = tLoading ? '' : tErro && !treinos.length
+    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Não foi possível carregar os treinamentos</h2><p class="text-body-secondary mb-0">Recarregue a página para tentar de novo.</p></div>`
+    : !treinos.length
+    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Nenhum treinamento anexado</h2><p class="text-body-secondary">Anexe apostilas, apresentações e gravações dos treinamentos do sistema para a equipe encontrar tudo num lugar só.</p>
+       <button class="btn btn-success fw-semibold" data-e="novo">${ICON_CLIP}Anexar treinamento</button></div>`
+    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">Tente outra palavra${tcat?' ou remova o filtro de categoria':''}.</p></div>` : '';
+}
+
+/* armazenamento dos treinamentos */
+const base64 = blob => new Promise((ok,erro)=>{ const fr=new FileReader();
+  fr.onload=()=>ok(String(fr.result).split(',')[1]||''); fr.onerror=()=>erro(new Error('Não foi possível ler o arquivo.')); fr.readAsDataURL(blob); });
+function persistT(lista){ try{ localStorage.setItem(LS_T, JSON.stringify(lista)); }catch(e){ throw new Error('Não há espaço no navegador para salvar.'); } }
+function readLocalT(){ try{ const d=JSON.parse(localStorage.getItem(LS_T)||'[]'); return Array.isArray(d)?d:[]; }catch(e){ return []; } }
+
+// Envia o arquivo novo (se houver) e depois salva o treinamento. "prog" recebe o % enviado.
+async function saveTreino(t, arq, prog){
+  const antigo=treinos.find(x=>x.id===t.id)?.arquivo;
+  if(arq){
+    const a={id:uid(), nome:arq.name.slice(0,200), tipo:(arq.type||'').slice(0,100), tamanho:arq.size, partes:Math.ceil(arq.size/PARTE)};
+    if(local){ const dados=await base64(arq);
+      try{ localStorage.setItem(LS_ARQ+a.id, dados); }catch(e){ throw new Error('Não há espaço no navegador para este arquivo.'); } }
+    else for(let n=0;n<a.partes;n++){ prog(Math.round(n/a.partes*100)); await api({acao:'parte', arquivo:a.id, n, dados:await base64(arq.slice(n*PARTE,(n+1)*PARTE))}, API_T); }
+    prog(100); t.arquivo=a;
+  }
+  const lista=[t, ...treinos.filter(x=>x.id!==t.id)];
+  if(local){
+    try{ persistT(lista); }catch(e){ if(arq) localStorage.removeItem(LS_ARQ+t.arquivo.id); throw e; }
+    if(antigo && antigo.id!==t.arquivo?.id) localStorage.removeItem(LS_ARQ+antigo.id);
+  } else await api({acao:'salvar', treinamento:t}, API_T);
+  treinos=lista; renderT();
+}
+async function delTreino(t){
+  if(!local) await api({acao:'excluir', id:t.id}, API_T);
+  const lista=treinos.filter(x=>x.id!==t.id);
+  if(local){ persistT(lista); if(t.arquivo) localStorage.removeItem(LS_ARQ+t.arquivo.id); }
+  treinos=lista; renderT();
+}
+
+// Baixa o arquivo parte por parte, junta tudo e entrega ao navegador com o nome original.
+async function baixar(t){
+  const a=t.arquivo; if(!a || baixando.has(t.id)) return;
+  const marca=()=>{ const b=$('tlist').querySelector(`[data-id="${CSS.escape(t.id)}"] [data-a="baixar"]`); if(b){ b.disabled=baixando.has(t.id); b.innerHTML=txtBaixar(t.id); } };
+  baixando.set(t.id,0); marca();
+  try{
+    let blob;
+    if(local){
+      const b64=localStorage.getItem(LS_ARQ+a.id); if(!b64) throw new Error('Arquivo não encontrado neste navegador.');
+      const bin=atob(b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+      blob=new Blob([u8],{type:a.tipo||'application/octet-stream'});
+    } else {
+      const partes=[];
+      for(let n=0;n<a.partes;n++){ baixando.set(t.id,Math.round(n/a.partes*100)); marca();
+        const r=await fetch(`${API_T}?arquivo=${encodeURIComponent(a.id)}&parte=${n}`,{cache:'no-store'});
+        if(!r.ok) throw new Error('Não foi possível baixar o arquivo. Tente de novo.');
+        partes.push(await r.arrayBuffer()); }
+      blob=new Blob(partes,{type:a.tipo||'application/octet-stream'});
+    }
+    const url=URL.createObjectURL(blob), el=document.createElement('a');
+    el.href=url; el.download=a.nome; document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(err){ fail(err); }
+  finally{ baixando.delete(t.id); marca(); }
+}
+
+/* formulário de anexar / editar treinamento */
+makePicker('tC', {
+  items:()=>catItems(treinos, catsNovasT, qtdT), icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
+  criar:t=>{ const c=t.slice(0,60); if(!catsNovasT.some(x=>mesmoNome(x,c))) catsNovasT.push(c); return c; },
+  criarTxt:t=>`Criar categoria “${t}”`,
+});
+
+// Mostra a área para anexar ou o arquivo escolhido (novo ou o que já estava salvo).
+function mostraArq(){
+  const a = arqNovo ? {nome:arqNovo.name, tamanho:arqNovo.size} : (!arqTirado && editT?.arquivo) || null;
+  $('tZona').classList.toggle('d-none',!!a); $('tArq').classList.toggle('d-none',!a);
+  $('tArqInfo').innerHTML = a ? `${tipoArq(a.nome)}<div class="min-w-0"><div class="fw-medium text-truncate">${esc(a.nome)}</div><div class="small text-body-secondary">${tamanho(a.tamanho)}${arqNovo?' · será enviado ao salvar':''}</div></div>` : '';
+}
+function escolheArq(f){
+  if(!f || enviando) return;
+  const max=local?MAX_ARQ_LOCAL:MAX_ARQ;
+  if(!f.size) return showErr('tE','O arquivo está vazio.');
+  if(f.size>max) return showErr('tE',`O arquivo tem ${tamanho(f.size)} e o limite é ${tamanho(max)}. Para arquivos maiores, coloque no Drive e informe o link.`);
+  const usado=treinos.reduce((s,t)=>s+(t.arquivo&&t.id!==editT?.id ? t.arquivo.tamanho : 0),0);
+  if(!local && usado+f.size>MAX_TOTAL) return showErr('tE','Não há mais espaço para arquivos. Exclua treinamentos antigos ou informe um link.');
+  showErr('tE',''); arqNovo=f; arqTirado=false; mostraArq();
+  if(!$('tT').value.trim()) $('tT').value=f.name.replace(/\.[^.]+$/,'').replace(/_+/g,' ').trim().slice(0,160);
+}
+function openT(t){
+  editT=t||null; arqNovo=null; arqTirado=false;
+  $('mTreT').textContent=t?'Editar treinamento':'Anexar treinamento';
+  $('tDel').classList.toggle('d-none',!t); confirmaDelT(false,false); showErr('tE','');
+  $('tT').value=t?.titulo||''; $('tU').value=t?.url||''; $('tD').value=t?.descricao||'';
+  setVal('tC', t?.categoria||(tcat&&tcat!=='Sem categoria'?tcat:''));
+  $('tAH').textContent=`PDF, apresentação, planilha ou qualquer outro arquivo de até ${tamanho(local?MAX_ARQ_LOCAL:MAX_ARQ)}.`;
+  mostraArq(); modal('mTre')?.show();
+}
+// Durante o envio o formulário fica travado e o modal não fecha.
+function emEnvio(on){ enviando=on; document.querySelector('#mTre .modal-dialog').inert=on; $('tOk').textContent=on?'Enviando…':'Salvar'; }
+
+$('mTre').addEventListener('shown.bs.modal',()=>(editT?$('tT'):$('tA')).focus());
+$('mTre').addEventListener('hide.bs.modal',e=>{ if(enviando) e.preventDefault(); });
+$('tA').addEventListener('change',()=>{ escolheArq($('tA').files[0]); $('tA').value=''; });
+$('tTroca').onclick=()=>$('tA').click();
+$('tTira').onclick=()=>{ arqNovo=null; arqTirado=true; mostraArq(); $('tA').focus(); };
+// Soltar o arquivo em qualquer parte do modal também anexa.
+$('tZona').addEventListener('dragenter',()=>$('tZona').classList.add('arrastando'));
+$('tZona').addEventListener('dragleave',e=>{ if(!$('tZona').contains(e.relatedTarget)) $('tZona').classList.remove('arrastando'); });
+$('mTre').addEventListener('dragover',e=>e.preventDefault());
+$('mTre').addEventListener('drop',e=>{ e.preventDefault(); $('tZona').classList.remove('arrastando'); escolheArq(e.dataTransfer.files[0]); });
+
+$('fTre').addEventListener('submit', async e=>{ e.preventDefault(); if(enviando) return;
+  const v={titulo:$('tT').value.trim(), categoria:$('tC').value.trim(), url:$('tU').value.trim(), descricao:$('tD').value.trim()};
+  const manter = arqNovo||arqTirado ? null : editT?.arquivo||null;
+  if(!v.titulo) return showErr('tE','Informe o título.');
+  if(v.url && !/^https?:\/\/\S+$/i.test(v.url)) return showErr('tE','O link precisa começar com https://');
+  if(!arqNovo && !manter && !v.url) return showErr('tE','Anexe um arquivo ou informe um link.');
+  const t={...(editT||{}), ...v, id:editT?.id||uid(), criadoEm:editT?.criadoEm||Date.now(), arquivo:manter};
+  showErr('tE',''); emEnvio(true);
+  try{
+    await saveTreino(t, arqNovo, pct=>{ $('tOk').textContent=`Enviando ${pct}%`; });
+    emEnvio(false); modal('mTre')?.hide(); toast(editT?'Treinamento atualizado':'Treinamento anexado');
+  }catch(err){ showErr('tE', err?.message||'Não foi possível salvar. Tente de novo.'); }
+  finally{ if(enviando) emEnvio(false); }
+});
+const confirmaDelT=makeConfirma('tDel', {nome:()=>editT.titulo, excluir:()=>delTreino(editT), msg:'Treinamento excluído'});
+
+$('tNew').onclick=()=>openT();
+$('tq').addEventListener('input',renderT);
+$('tq').addEventListener('keydown',e=>{ if(e.key==='Escape'){ $('tq').value=''; renderT(); } });
+$('tcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; tcat=b.dataset.c===tcat?'':b.dataset.c; renderT(); });
+$('tlist').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const t=treinos.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!t) return;
+  if(b.dataset.a==='edit') openT(t); else baixar(t); });
+$('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); });
+
+/* ---------- navegação pela barra lateral ---------- */
+// A seção aberta fica no endereço (#videos ou #treinamentos), então recarregar a página mantém a aba.
+const SECOES={videos:{el:'secVideos', busca:'q', nome:'Vídeos'}, treinamentos:{el:'secTre', busca:'tq', nome:'Treinamentos'}};
+let secao='';
+function irPara(s){
+  if(!SECOES[s]) s='videos';
+  if(secao && s!==secao) scrollTo(0,0);
+  secao=s;
+  for(const [k,v] of Object.entries(SECOES)) $(v.el).hidden = k!==s;
+  document.querySelectorAll('.lateral-link').forEach(a=>{ if(a.dataset.sec===s) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
+  document.title=`${SECOES[s].nome} · Biblioteca`;
+}
+addEventListener('hashchange',()=>irPara(location.hash.slice(1)));
+irPara(location.hash.slice(1));
+
 /* ---------- eventos gerais ---------- */
 $('bNew').onclick=()=>openLink();
 $('q').addEventListener('input',render);
 $('sort').addEventListener('change',render);
 $('q').addEventListener('keydown',e=>{ if(e.key==='Enter'&&shown[0]){ e.preventDefault(); doCopy(shown[0]); } if(e.key==='Escape'){ $('q').value=''; render(); } });
-document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.querySelector('.modal.show')){ e.preventDefault(); $('q').focus(); } });
+document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.querySelector('.modal.show')){ e.preventDefault(); $(SECOES[secao].busca).focus(); } });
 $('cats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; cat=b.dataset.c===cat?'':b.dataset.c; render(); });
 $('list').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const l=links.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!l) return;
   if(b.dataset.a==='edit') openLink(l); else doCopy(l, b.dataset.a==='url'); });
 $('empty').addEventListener('click',e=>{ const b=e.target.closest('[data-e]'); if(!b) return; b.dataset.e==='new' ? openLink() : modal('mImp')?.show(); });
 
 /* ---------- inicialização ---------- */
-const LOCAL_MSG='Modo local: os vídeos ficam salvos só neste navegador.';
-const NUVEM_MSG='Salvo na nuvem: todo mundo com o link vê os mesmos vídeos.';
+const LOCAL_MSG='Modo local: os vídeos e treinamentos ficam salvos só neste navegador.';
+const NUVEM_MSG='Salvo na nuvem: todo mundo com o link vê os mesmos vídeos e treinamentos.';
 function readLocal(){ try{ const d=JSON.parse(localStorage.getItem('videoteca')||'{}'); return {links:Array.isArray(d.links)?d.links:[], tpl:d.tpl||'', donos:Array.isArray(d.donos)&&d.donos.length?d.donos:null}; }catch(e){ return {links:[],tpl:'',donos:null}; } }
-function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; if(d.donos) donos=d.donos; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); }
+function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; if(d.donos) donos=d.donos; treinos=readLocalT(); tLoading=false; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); renderT(); }
 
 async function load(){
   const r=await fetch(API,{cache:'no-store'});
@@ -369,6 +585,16 @@ async function load(){
   if(Array.isArray(d.donos)&&d.donos.length){ donos=d.donos; }
   refreshPickers();
   if(!document.querySelector('.modal.show')) render();
+}
+async function loadT(){
+  const r=await fetch(API_T,{cache:'no-store'});
+  const ct=r.headers.get('content-type')||'';
+  if(!r.ok||!ct.includes('json')) throw new Error('sem api');
+  const d=await r.json();
+  treinos=(Array.isArray(d.treinamentos)?d.treinamentos:[]).filter(t=>typeof t.titulo==='string');
+  tLoading=false; tErro=false;
+  refreshPickers();
+  if(!document.querySelector('.modal.show')) renderT();
 }
 
 // Vídeos que ficaram salvos só neste navegador (antes do banco) podem ser enviados para a nuvem.
@@ -382,13 +608,14 @@ function offerLocal(){
   };
 }
 
-render();
+render(); renderT();
 (async()=>{
-  $('mode').textContent='Carregando vídeos…';
+  $('mode').textContent='Carregando…';
   try{ await load(); }catch(e){ return useLocal(); }
   local=false; offerLocal();
-  // Atualiza a lista quando alguém mais altera: ao voltar para a aba e a cada 30 s com ela aberta.
-  const refresh=()=>{ if(!document.hidden) load().catch(()=>{}); };
+  loadT().catch(()=>{ tLoading=false; tErro=true; renderT(); });
+  // Atualiza as listas quando alguém mais altera: ao voltar para a aba e a cada 30 s com ela aberta.
+  const refresh=()=>{ if(!document.hidden){ load().catch(()=>{}); loadT().catch(()=>{}); } };
   document.addEventListener('visibilitychange',refresh);
   setInterval(refresh,30000);
 })();
