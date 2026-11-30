@@ -64,30 +64,38 @@
 </main>
 
 <!-- Modal: novo / editar vídeo -->
-<div class="modal fade" id="mLink" tabindex="-1" aria-labelledby="mLinkT" aria-hidden="true">
+<!-- data-bs-backdrop="static": clicar fora não fecha, para não perder o que foi digitado -->
+<div class="modal fade" id="mLink" tabindex="-1" aria-labelledby="mLinkT" aria-hidden="true" data-bs-backdrop="static">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <form class="modal-content" id="fLink" novalidate>
       <div class="modal-header"><h2 class="modal-title h5" id="mLinkT">Novo vídeo</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-body d-flex flex-column gap-3">
         <div><label class="form-label" for="fT">Título do vídeo</label><input class="form-control" id="fT" required maxlength="160" placeholder="Cancelar um título financeiro"></div>
         <div><label class="form-label" for="fU">Link</label><input class="form-control" id="fU" type="url" required placeholder="https://youtu.be/…"></div>
-        <div><label class="form-label" for="fD">De quem é o vídeo</label><select class="form-select" id="fD" required><option value="">Selecione…</option></select></div>
-        <div><label class="form-label" for="fC">Categoria</label><input class="form-control" id="fC" list="catList" maxlength="60" placeholder="Next Fit Pay, Contratos…"><datalist id="catList"></datalist></div>
+        <div><label class="form-label" for="fDBtn">De quem é o vídeo</label><input type="hidden" id="fD"></div>
+        <div><label class="form-label" for="fCBtn">Categoria</label><input type="hidden" id="fC"></div>
         <div><label class="form-label" for="fK">Palavras-chave <span class="text-body-secondary fw-normal">(opcional)</span></label><input class="form-control" id="fK" maxlength="200" placeholder="estorno, boleto, inadimplência"><div class="form-text">Separadas por vírgula. Ajudam a busca a encontrar o vídeo.</div></div>
         <div><label class="form-label" for="fM">Mensagem própria <span class="text-body-secondary fw-normal">(opcional)</span></label><textarea class="form-control" id="fM" rows="3" maxlength="1000"></textarea><div class="form-text">Em branco, usa a mensagem padrão.</div></div>
         <div><div class="small text-body-secondary mb-1">Prévia do que será copiado</div><div class="prev rounded-3 p-3" id="fP"></div></div>
         <div class="alert alert-danger py-2 mb-0 d-none" id="fE"></div>
-        <div class="alert alert-danger mb-0 d-none" id="fDelBox">
-          <p class="mb-2">Excluir este vídeo? Isso não pode ser desfeito.</p>
-          <button type="button" class="btn btn-danger btn-sm" id="fDelOk">Sim, excluir</button>
-          <button type="button" class="btn btn-outline-light btn-sm" id="fDelNo">Cancelar</button>
-        </div>
       </div>
       <div class="modal-footer justify-content-between">
         <button type="button" class="btn btn-outline-danger d-none" id="fDel">Excluir</button>
         <div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit">Salvar</button></div>
       </div>
     </form>
+  </div>
+  <!-- Confirmação de exclusão: fica fora do .modal-dialog para aparecer no centro da tela, sem rolar -->
+  <div class="confirma d-none" id="fDelBox" role="alertdialog" aria-modal="true" aria-labelledby="fDelT" aria-describedby="fDelD">
+    <div class="confirma-card">
+      <div class="confirma-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></div>
+      <h3 class="h5 fw-bold mb-2" id="fDelT">Excluir este vídeo?</h3>
+      <p class="text-body-secondary mb-4" id="fDelD"><strong class="text-body" id="fDelNome"></strong> será removido da biblioteca. Isso não pode ser desfeito.</p>
+      <div class="d-flex gap-2 justify-content-center">
+        <button type="button" class="btn btn-outline-light flex-fill" id="fDelNo">Cancelar</button>
+        <button type="button" class="btn btn-danger fw-semibold flex-fill" id="fDelOk">Sim, excluir</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -119,8 +127,8 @@
           <textarea class="form-control font-monospace small" id="iT" rows="8" placeholder="Cancelar um título financeiro | https://youtu.be/abc | Next Fit Pay&#10;Como assinar um contrato - https://youtu.be/xyz"></textarea>
           <div class="form-text">Formato: <code>Título | link | categoria</code> (categoria opcional). Linhas no estilo do Discord, como <code>Título - https://…</code>, também funcionam.</div></div>
         <div class="row g-3">
-          <div class="col-sm"><label class="form-label" for="iD">De quem são os vídeos</label><select class="form-select" id="iD" required><option value="">Selecione…</option></select></div>
-          <div class="col-sm"><label class="form-label" for="iC">Categoria para linhas sem categoria</label><input class="form-control" id="iC" list="catList" maxlength="60"></div>
+          <div class="col-sm"><label class="form-label" for="iDBtn">De quem são os vídeos</label><input type="hidden" id="iD"></div>
+          <div class="col-sm"><label class="form-label" for="iCBtn">Categoria para linhas sem categoria</label><input type="hidden" id="iC"></div>
         </div>
         <div class="alert alert-danger py-2 mb-0 d-none" id="iE"></div>
       </div>

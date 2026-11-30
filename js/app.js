@@ -75,7 +75,6 @@ function render(){
   const toks=words($('q').value.trim()).filter(w=>!STOP.has(w)), sort=$('sort').value, cs=cats();
   $('cats').innerHTML = [['',links.length],...cs].map(([c,n])=>{ const on=c===cat;
     return `<button type="button" class="btn btn-sm rounded-pill ${on?'btn-success':'btn-outline-secondary'}" data-c="${esc(c)}" aria-pressed="${on}">${c?esc(c):'Todos'} <span class="badge rounded-pill ${on?'text-bg-dark':'text-bg-secondary'} ms-1">${n}</span></button>`; }).join('');
-  $('catList').innerHTML = cs.filter(([c])=>c!=='Sem categoria').map(([c])=>`<option value="${esc(c)}">`).join('');
   $('count').textContent = links.length ? `${links.length} vídeo${links.length>1?'s':''} · ${cs.length} categoria${cs.length>1?'s':''}` : 'Nenhum vídeo salvo ainda';
 
   const r = links.filter(l=>!cat || ((l.categoria||'').trim()||'Sem categoria')===cat).map(l=>({l,...score(l,toks)})).filter(x=>x.s>0);
@@ -144,52 +143,153 @@ async function doCopy(l, onlyUrl){
   if(local) persist(); else api({acao:'copiado',id:l.id}).catch(()=>{});
 }
 
-/* ---------- novo / editar ---------- */
-/* ---------- donos ---------- */
-// Bolinha com a inicial do dono; a cor sai do nome, então cada dono mantém sempre a mesma.
+/* ---------- donos e categorias ---------- */
+// Cor fixa tirada do nome, para cada dono/categoria manter sempre a mesma.
+function hue(nome){ let h=0; for(const c of norm(nome)) h=(h*31+c.charCodeAt(0))%360; return h; }
+// Bolinha com a inicial do dono.
 function avatar(nome){
   const ini=[...nome.trim()][0]?.toUpperCase()||'?';
-  let h=0; for(const c of norm(nome)) h=(h*31+c.charCodeAt(0))%360;
-  return `<span class="avatar" style="--h:${h}" aria-hidden="true">${esc(ini)}</span>`;
+  return `<span class="avatar" style="--h:${hue(nome)}" aria-hidden="true">${esc(ini)}</span>`;
 }
-const NOVO='__novo';
-function fillDonos(){
-  for(const id of ['fD','iD']){ const sel=$(id), cur=sel.value;
-    sel.innerHTML='<option value="">Selecione…</option>'+donos.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('')+`<option value="${NOVO}">+ Novo dono…</option>`;
-    sel.value=cur&&cur!==NOVO&&donos.includes(cur)?cur:''; }
+const corCat = c => c ? `<span class="cor" style="--h:${hue(c)}" aria-hidden="true"></span>` : '<span class="cor vazia" aria-hidden="true"></span>';
+const qtd = n => `${n} vídeo${n===1?'':'s'}`;
+const mesmoNome = (a,b) => a.localeCompare(b,'pt-BR',{sensitivity:'accent'})===0;
+let catsNovas=[];  // categorias criadas no seletor que ainda não têm vídeo salvo
+
+function donoItems(){
+  const n=new Map(); for(const l of links) if(l.dono) n.set(l.dono,(n.get(l.dono)||0)+1);
+  return donos.map(d=>({value:d, label:d, icon:avatar(d), meta:n.has(d)?qtd(n.get(d)):''}));
 }
-// Caixa para criar um dono, aberta ao escolher "+ Novo dono…" no campo de seleção.
-for(const id of ['fD','iD']){
-  const sel=$(id);
-  sel.insertAdjacentHTML('afterend', `<div class="input-group mt-2 d-none" id="${id}Box">
-    <input class="form-control" id="${id}Nome" maxlength="60" placeholder="Nome do novo dono" aria-label="Nome do novo dono">
-    <button type="button" class="btn btn-success" id="${id}Ok">Adicionar</button>
-    <button type="button" class="btn btn-outline-light" id="${id}No">Cancelar</button></div>`);
-  const box=$(id+'Box'), inp=$(id+'Nome'), err=id==='fD'?'fE':'iE';
-  const close=()=>{ box.classList.add('d-none'); inp.value=''; };
-  sel.addEventListener('change',()=>{ if(sel.value===NOVO){ sel.value=''; box.classList.remove('d-none'); inp.focus(); } else close(); });
-  const add=async()=>{ const nome=inp.value.trim().replace(/\s+/g,' '); if(!nome) return inp.focus();
-    try{ const n=await addDono(nome); fillDonos(); sel.value=n; close(); showErr(err,''); toast(`Dono “${n}” adicionado`); }catch(e){ showErr(err,e.message||'Não foi possível adicionar o dono.'); } };
-  $(id+'Ok').onclick=add; $(id+'No').onclick=close;
-  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close(); } });
-  sel.closest('.modal').addEventListener('hidden.bs.modal',close);
+function catItems(){
+  const m=new Map(cats().filter(([c])=>c!=='Sem categoria'));
+  for(const c of catsNovas) if(![...m.keys()].some(k=>mesmoNome(k,c))) m.set(c,0);
+  return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([c,n])=>({value:c, label:c, icon:corCat(c), meta:n?qtd(n):'nova'}));
 }
 async function addDono(nome){
-  const igual=donos.find(d=>d.localeCompare(nome,'pt-BR',{sensitivity:'accent'})===0);
+  const igual=donos.find(d=>mesmoNome(d,nome));
   if(igual) return igual;
   if(local){ donos.push(nome); persist(); return nome; }
   const r=await api({acao:'dono',nome}); if(!donos.includes(r.nome)) donos.push(r.nome); return r.nome;
 }
-fillDonos();
+
+/* ---------- seletor com busca ---------- */
+// Substitui o <select> nativo: mostra os itens existentes, filtra enquanto digita
+// e oferece criar um item novo quando o texto não bate com nenhum.
+const ICON_CHECK='<svg class="ic ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const ICON_PLUS='<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_FIND='<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+const pickers={};
+
+function makePicker(id, o){
+  const hid=$(id);
+  hid.insertAdjacentHTML('afterend', `<div class="picker">
+    <button type="button" class="form-select picker-btn" id="${id}Btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}Menu"><span class="picker-val"></span></button>
+    <div class="picker-menu" id="${id}Menu" hidden>
+      <label class="picker-busca">${ICON_FIND}<input type="text" autocomplete="off" maxlength="60" placeholder="${esc(o.busca)}" aria-label="${esc(o.busca)}" role="combobox" aria-expanded="true" aria-controls="${id}List" aria-autocomplete="list"></label>
+      <ul class="picker-list" id="${id}List" role="listbox"></ul>
+    </div></div>`);
+  const wrap=hid.nextElementSibling, btn=$(id+'Btn'), menu=$(id+'Menu'), q=menu.querySelector('input'), ul=$(id+'List'), mod=hid.closest('.modal');
+  // O menu vai direto no .modal: dentro do .modal-dialog (que tem transform na animação) o "fixed" sairia do lugar.
+  mod.appendChild(menu);
+  let opts=[], act=0, busy=false;
+
+  function show(){
+    const it=o.items().find(x=>x.value===hid.value) || (hid.value ? {label:hid.value, icon:o.icone?.(hid.value)||''} : null);
+    btn.querySelector('.picker-val').innerHTML = it ? `${it.icon||''}<span class="picker-txt">${esc(it.label)}</span>`
+      : `${o.vazio?corCat(''):''}<span class="picker-txt text-body-secondary">${esc(o.placeholder)}</span>`;
+  }
+  function setAct(i){
+    ul.querySelector('.active')?.classList.remove('active');
+    act=i; const li=ul.querySelector(`[data-i="${i}"]`);
+    li?.classList.add('active'); li?.scrollIntoView({block:'nearest'});
+    q.setAttribute('aria-activedescendant', li ? li.id : '');
+  }
+  function build(){
+    const t=q.value.trim().replace(/\s+/g,' '), n=norm(t), all=o.items();
+    opts=all.filter(x=>!n || norm(x.label).includes(n));
+    if(o.vazio && !n) opts.unshift({value:'', label:o.vazio, icon:corCat('')});
+    if(t && o.criar && !all.some(x=>mesmoNome(x.label,t))) opts.push({novo:t, label:o.criarTxt(t)});
+    ul.innerHTML = opts.length ? opts.map((x,i)=>{ const sel=!x.novo&&x.value===hid.value;
+      return `${x.novo&&i?'<li class="picker-sep" role="separator"></li>':''}<li role="option" id="${id}-o${i}" data-i="${i}" class="picker-item${x.novo?' novo':''}" aria-selected="${sel}">${x.novo?ICON_PLUS:(x.icon||'')}<span class="picker-txt">${esc(x.label)}</span>${x.meta?`<span class="picker-meta">${esc(x.meta)}</span>`:''}${sel?ICON_CHECK:''}</li>`; }).join('')
+      : '<li class="picker-nada">Nada encontrado</li>';
+    const atual=opts.findIndex(x=>!x.novo&&x.value===hid.value);
+    setAct(n ? 0 : Math.max(0,atual));
+  }
+  // O menu fica "fixed" para não ser cortado pela rolagem do modal; abre para cima se faltar espaço.
+  function place(){
+    const r=btn.getBoundingClientRect(), h=menu.offsetHeight, below=innerHeight-r.bottom;
+    menu.style.left=r.left+'px'; menu.style.width=r.width+'px';
+    if(below<h+12 && r.top>below){ menu.style.top='auto'; menu.style.bottom=(innerHeight-r.top+6)+'px'; }
+    else { menu.style.bottom='auto'; menu.style.top=(r.bottom+6)+'px'; }
+  }
+  function open(){
+    if(!menu.hidden) return;
+    q.value=''; menu.hidden=false; btn.setAttribute('aria-expanded','true');
+    build(); place(); q.focus();
+    addEventListener('resize',place); document.addEventListener('scroll',place,true);
+  }
+  function close(focar){
+    if(menu.hidden) return;
+    menu.hidden=true; btn.setAttribute('aria-expanded','false');
+    removeEventListener('resize',place); document.removeEventListener('scroll',place,true);
+    if(focar) btn.focus();
+  }
+  function set(v){ hid.value=v??''; show(); }
+  async function pick(i){
+    const x=opts[i]; if(!x||busy) return;
+    let v=x.value;
+    if(x.novo){
+      busy=true; q.disabled=true;
+      try{ v=await o.criar(x.novo); }catch(e){ o.erro?.(e); return; }
+      finally{ busy=false; q.disabled=false; }
+      o.criado?.(v);
+    }
+    set(v); close(true); o.onChange?.(v);
+  }
+
+  btn.addEventListener('click',()=>menu.hidden?open():close());
+  btn.addEventListener('keydown',e=>{ if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); open(); } });
+  q.addEventListener('input',build);
+  q.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); if(opts.length) setAct((act+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length); }
+    else if(e.key==='Enter'){ e.preventDefault(); pick(act); }
+    else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close(true); }
+    else if(e.key==='Tab'){ close(true); }  // devolve o foco ao botão; o Tab segue para o próximo campo
+  });
+  ul.addEventListener('mousedown',e=>e.preventDefault());  // mantém o foco na busca
+  ul.addEventListener('mousemove',e=>{ const li=e.target.closest('[data-i]'); if(li && +li.dataset.i!==act) setAct(+li.dataset.i); });
+  ul.addEventListener('click',e=>{ const li=e.target.closest('[data-i]'); if(li) pick(+li.dataset.i); });
+  document.addEventListener('pointerdown',e=>{ if(!menu.hidden && !wrap.contains(e.target) && !menu.contains(e.target)) close(); });
+  mod.addEventListener('hide.bs.modal',()=>close());
+
+  show();
+  return pickers[id]={set, show};
+}
+const setVal=(id,v)=>pickers[id].set(v);
+function refreshPickers(){ for(const p of Object.values(pickers)) p.show(); }
+
+for(const id of ['fD','iD']) makePicker(id, {
+  items:donoItems, icone:avatar, placeholder:'Selecione…', busca:'Buscar ou adicionar dono…',
+  criar:nome=>addDono(nome), criarTxt:t=>`Adicionar dono “${t}”`,
+  criado:n=>{ showErr(id==='fD'?'fE':'iE',''); refreshPickers(); toast(`Dono “${n}” adicionado`); },
+  erro:e=>showErr(id==='fD'?'fE':'iE', e.message||'Não foi possível adicionar o dono.'),
+});
+for(const id of ['fC','iC']) makePicker(id, {
+  items:catItems, icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
+  criar:t=>{ const c=t.slice(0,60); if(!catsNovas.some(x=>mesmoNome(x,c))) catsNovas.push(c); return c; },
+  criarTxt:t=>`Criar categoria “${t}”`,
+  onChange:()=>{ if(id==='fC') prevLink(); },
+});
+/* ---------- novo / editar ---------- */
 function formVal(){ return {titulo:$('fT').value.trim(), url:$('fU').value.trim(), categoria:$('fC').value.trim(), tags:$('fK').value.trim(), mensagem:$('fM').value.trim(), dono:$('fD').value}; }
 function prevLink(){ const v=formVal(); $('fP').textContent=message({...v, titulo:v.titulo||'título do vídeo', url:v.url||'https://…'}); }
 function openLink(l){
   editing=l||null; $('mLinkT').textContent=l?'Editar vídeo':'Novo vídeo';
-  $('fDel').classList.toggle('d-none',!l); $('fDelBox').classList.add('d-none'); showErr('fE',''); delete $('fE').dataset.ok;
-  $('fT').value=l?.titulo||''; $('fU').value=l?.url||''; $('fC').value=l?.categoria||(cat&&cat!=='Sem categoria'?cat:''); $('fK').value=l?.tags||''; $('fM').value=l?.mensagem||''; $('fD').value=donos.includes(l?.dono)?l.dono:'';
+  $('fDel').classList.toggle('d-none',!l); confirmaDel(false,false); showErr('fE',''); delete $('fE').dataset.ok;
+  $('fT').value=l?.titulo||''; $('fU').value=l?.url||''; setVal('fC', l?.categoria||(cat&&cat!=='Sem categoria'?cat:'')); $('fK').value=l?.tags||''; $('fM').value=l?.mensagem||''; setVal('fD', donos.includes(l?.dono)?l.dono:'');
   prevLink(); modal('mLink')?.show();
 }
-['fT','fU','fC','fM'].forEach(id=>$(id).addEventListener('input',prevLink));
+['fT','fU','fM'].forEach(id=>$(id).addEventListener('input',prevLink));
 $('mLink').addEventListener('shown.bs.modal',()=>$('fT').focus());
 $('fLink').addEventListener('submit', async e=>{ e.preventDefault(); const v=formVal();
   if(!v.titulo) return showErr('fE','Informe o título.');
@@ -199,9 +299,22 @@ $('fLink').addEventListener('submit', async e=>{ e.preventDefault(); const v=for
   if(dup && !$('fE').dataset.ok){ $('fE').dataset.ok='1'; return showErr('fE',`Este link já está salvo como “${dup.titulo}”. Clique em Salvar de novo para manter os dois.`); }
   const l={...(editing||{}), ...v, id:editing?.id||uid(), criadoEm:editing?.criadoEm||Date.now()};
   try{ await saveLink(l); modal('mLink')?.hide(); toast(editing?'Vídeo atualizado':'Vídeo salvo'); }catch(err){ fail(err); } });
-$('fDel').onclick=()=>$('fDelBox').classList.remove('d-none');
-$('fDelNo').onclick=()=>$('fDelBox').classList.add('d-none');
-$('fDelOk').onclick=async()=>{ try{ await delLink(editing.id); modal('mLink')?.hide(); toast('Vídeo excluído'); }catch(err){ fail(err); } };
+/* ---------- confirmação de exclusão ---------- */
+// Abre no centro da tela por cima do formulário; enquanto aberta, o formulário fica inerte.
+function confirmaDel(abrir, focar=true){
+  $('fDelBox').classList.toggle('d-none',!abrir);
+  document.querySelector('#mLink .modal-dialog').inert=abrir;
+  $('fDelOk').disabled=false;
+  if(abrir){ $('fDelNome').textContent=`“${editing.titulo}”`; $('fDelNo').focus(); }
+  else if(focar) $('fDel').focus();
+}
+$('fDel').onclick=()=>confirmaDel(true);
+$('fDelNo').onclick=()=>confirmaDel(false);
+$('fDelBox').addEventListener('click',e=>{ if(e.target===e.currentTarget) confirmaDel(false); });  // clique no fundo escuro cancela
+$('fDelBox').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); confirmaDel(false); } });
+$('mLink').addEventListener('hidden.bs.modal',()=>confirmaDel(false,false));
+$('fDelOk').onclick=async()=>{ $('fDelOk').disabled=true;
+  try{ await delLink(editing.id); modal('mLink')?.hide(); toast('Vídeo excluído'); }catch(err){ $('fDelOk').disabled=false; fail(err); } };
 
 /* ---------- mensagem padrão ---------- */
 function prevCfg(){ $('cP').textContent=message({titulo:'Cancelar um título financeiro', url:'https://youtu.be/exemplo', categoria:'Next Fit Pay', mensagem:$('cT').value}); }
@@ -244,7 +357,7 @@ $('empty').addEventListener('click',e=>{ const b=e.target.closest('[data-e]'); i
 const LOCAL_MSG='Modo local: os vídeos ficam salvos só neste navegador.';
 const NUVEM_MSG='Salvo na nuvem: todo mundo com o link vê os mesmos vídeos.';
 function readLocal(){ try{ const d=JSON.parse(localStorage.getItem('videoteca')||'{}'); return {links:Array.isArray(d.links)?d.links:[], tpl:d.tpl||'', donos:Array.isArray(d.donos)&&d.donos.length?d.donos:null}; }catch(e){ return {links:[],tpl:'',donos:null}; } }
-function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; if(d.donos) donos=d.donos; fillDonos(); $('mode').textContent=LOCAL_MSG; render(); }
+function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; if(d.donos) donos=d.donos; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); }
 
 async function load(){
   const r=await fetch(API,{cache:'no-store'});
@@ -253,7 +366,8 @@ async function load(){
   const d=await r.json();
   links=d.links.filter(l=>typeof l.titulo==='string'&&typeof l.url==='string');
   tpl=d.modelo||DEF_TPL; loading=false;
-  if(Array.isArray(d.donos)&&d.donos.length){ donos=d.donos; fillDonos(); }
+  if(Array.isArray(d.donos)&&d.donos.length){ donos=d.donos; }
+  refreshPickers();
   if(!document.querySelector('.modal.show')) render();
 }
 
