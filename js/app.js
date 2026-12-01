@@ -485,6 +485,12 @@ addEventListener('scroll',()=>{
   const novo = rolou ? y>8 : y>72 && sobra>240;
   if(novo!==rolou){ rolou=novo; document.body.classList.toggle('rolou',rolou); }
 },{passive:true});
+// A marca da barra lateral acompanha a altura do cabeçalho visível, para as duas linhas ficarem alinhadas.
+const roTopo=new ResizeObserver(()=>{
+  const t=[...document.querySelectorAll('.topo')].find(el=>el.offsetHeight);
+  if(t) document.documentElement.style.setProperty('--topo-h',t.offsetHeight+'px');
+});
+document.querySelectorAll('.topo').forEach(el=>roTopo.observe(el));
 
 /* ---------- navegação pela barra lateral ---------- */
 // A seção aberta fica no endereço (#videos ou #treinamentos), então recarregar a página mantém a aba.
@@ -496,7 +502,7 @@ function irPara(s){
   secao=s;
   for(const [k,v] of Object.entries(SECOES)) $(v.el).hidden = k!==s;
   document.querySelectorAll('.lateral-link').forEach(a=>{ if(a.dataset.sec===s) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
-  document.title=`${SECOES[s].nome} · Biblioteca`;
+  document.title=`${SECOES[s].nome} · NextPlay`;
 }
 addEventListener('hashchange',()=>irPara(location.hash.slice(1)));
 irPara(location.hash.slice(1));
