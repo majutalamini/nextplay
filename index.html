@@ -93,10 +93,12 @@
         <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg></span>
         <div class="min-w-0">
           <h1 class="topo-h1" id="hTre">Treinamentos</h1>
-          <p class="topo-sub">Links das gravações e materiais dos treinamentos do sistema.</p>
+          <p class="topo-sub">Encontre o treinamento certo e copie a mensagem pronta para o cliente.</p>
         </div>
       </div>
       <div class="topo-acoes">
+        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mCfg" data-tipo="treino" title="Mensagem padrão" aria-label="Mensagem padrão">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="d-none d-md-inline">Mensagem padrão</span></button>
         <button class="btn btn-success fw-semibold" id="tNew">
           <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo treinamento</button>
       </div>
@@ -109,6 +111,9 @@
         <span class="input-group-text"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
         <input id="tq" type="search" class="form-control" placeholder="Buscar treinamento por título, descrição ou categoria…" autocomplete="off" aria-label="Buscar treinamentos">
       </div>
+      <p class="small text-body-secondary text-center mt-2 mb-0">
+        <kbd>/</kbd> busca · <kbd>Enter</kbd> copia a mensagem do 1º resultado · <kbd>Esc</kbd> limpa
+      </p>
     </section>
 
     <div class="d-flex gap-2 chips pb-2 mb-3" id="tcats" role="toolbar" aria-label="Categorias de treinamento"></div>
@@ -163,7 +168,7 @@
 <div class="modal fade" id="mCfg" tabindex="-1" aria-labelledby="mCfgT" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <form class="modal-content" id="fCfg">
-      <div class="modal-header"><h2 class="modal-title h5" id="mCfgT">Mensagem padrão</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-header"><h2 class="modal-title h5" id="mCfgT">Mensagem padrão dos vídeos</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-body d-flex flex-column gap-3">
         <div><label class="form-label" for="cT">Texto copiado junto com o link</label><textarea class="form-control" id="cT" rows="4" maxlength="1000"></textarea>
           <div class="form-text">Use <code>{titulo}</code>, <code>{link}</code> e <code>{categoria}</code>. <code>{titulo}</code> entra com a 1ª letra minúscula; <code>{Titulo}</code> mantém como foi escrito.</div></div>

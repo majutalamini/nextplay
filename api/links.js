@@ -2,12 +2,12 @@
 // Guarda os vídeos e a mensagem padrão num Postgres do Neon, usando a API HTTP
 // do Neon direto com fetch, sem dependências.
 //
-// GET  /api/links                          -> { links: [...], modelo, donos: [...] }
+// GET  /api/links                          -> { links: [...], modelo, modeloTreino, donos: [...] }
 // POST /api/links { acao: 'salvar',  link }
 // POST /api/links { acao: 'importar', links: [...] }
 // POST /api/links { acao: 'excluir', id }
 // POST /api/links { acao: 'copiado', id }
-// POST /api/links { acao: 'modelo',  texto }
+// POST /api/links { acao: 'modelo',  texto, tipo }   (tipo 'treino' = mensagem dos treinamentos)
 // POST /api/links { acao: 'dono',    nome }   (cria um novo dono)
 
 const { DB_URL, sql, str } = require('./_db');
@@ -68,14 +68,15 @@ module.exports = async (req, res) => {
 
     if (req.method === 'GET') {
       const rows = await sql('SELECT * FROM links ORDER BY criado_em DESC');
-      const [cfg] = await sql("SELECT valor FROM config WHERE chave='modelo'");
+      const cfg = Object.fromEntries((await sql("SELECT chave, valor FROM config WHERE chave IN ('modelo','modelo_treino')")).map(r => [r.chave, r.valor]));
       const donos = await listDonos();
       return res.status(200).json({
         links: rows.map(r => ({
           id: r.id, titulo: r.titulo, url: r.url, categoria: r.categoria, dono: r.dono || '', tags: r.tags, mensagem: r.mensagem,
           criadoEm: Number(r.criado_em), copiadoEm: r.copiado_em == null ? null : Number(r.copiado_em),
         })),
-        modelo: cfg ? cfg.valor : null,
+        modelo: cfg.modelo ?? null,
+        modeloTreino: cfg.modelo_treino ?? null,
         donos,
       });
     }
@@ -106,8 +107,8 @@ module.exports = async (req, res) => {
         await sql('UPDATE links SET copiado_em=$2 WHERE id=$1', [str(b.id, 40), Date.now()]);
         break;
       case 'modelo':
-        await sql(`INSERT INTO config (chave, valor) VALUES ('modelo', $1)
-          ON CONFLICT (chave) DO UPDATE SET valor=$1`, [str(b.texto, 1000)]);
+        await sql(`INSERT INTO config (chave, valor) VALUES ($2, $1)
+          ON CONFLICT (chave) DO UPDATE SET valor=$1`, [str(b.texto, 1000), b.tipo === 'treino' ? 'modelo_treino' : 'modelo']);
         break;
       case 'dono': {
         const nome = str(b.nome, 60);

@@ -5,13 +5,14 @@
 const $ = id => document.getElementById(id);
 const DONOS_INICIAIS = ['Kauã', 'Maria Julia', 'Central de ajuda'];
 const DEF_TPL = 'Confira esse vídeo que eu preparei sobre {titulo}:\n{link}';
+const DEF_TPL_T = 'Segue o treinamento sobre {titulo}:\n{link}';
 const STOP = new Set('de da do das dos o a os as e em no na nos nas um uma uns umas para pra por com como que se ao aos sobre video videos'.split(' '));
 const ICON_COPY = '<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
 const ICON_LINK = '<svg class="ic" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
 const ICON_OPEN = '<svg class="ic" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 const ICON_EDIT = '<svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 
-let links = [], tpl = DEF_TPL, cat = '', editing = null, local = false, shown = [], loading = true, donos = [...DONOS_INICIAIS];
+let links = [], tpl = DEF_TPL, tplT = DEF_TPL_T, cat = '', editing = null, local = false, shown = [], loading = true, donos = [...DONOS_INICIAIS];
 
 const bs = window.bootstrap;
 const modal = id => bs ? bs.Modal.getOrCreateInstance($(id)) : null;
@@ -60,10 +61,10 @@ function highlight(text, marks){
 }
 
 /* ---------- mensagem ---------- */
-function message(l){
+function message(l, modelo=tpl){
   const t=l.titulo||'';
   const low = t.length>1 && t[1]===t[1].toLowerCase() ? t[0].toLowerCase()+t.slice(1) : t;
-  const raw = l.mensagem||tpl, url = l.url||'';
+  const raw = l.mensagem||modelo, url = l.url||'';
   const txt = raw.replaceAll('{titulo}',low).replaceAll('{Titulo}',t).replaceAll('{link}',url).replaceAll('{categoria}',l.categoria||'');
   // Garante que o link sempre vá junto, mesmo se a mensagem não tiver {link}
   return raw.includes('{link}') || !url ? txt : txt.trimEnd()+'\n'+url;
@@ -121,7 +122,7 @@ function render(){
 /* ---------- armazenamento ---------- */
 // Na Vercel os dados ficam no banco (api/links.js); aberto direto do computador, no navegador.
 const API='/api/links';
-function persist(){ try{ localStorage.setItem('videoteca', JSON.stringify({links,tpl,donos})); }catch(e){} }
+function persist(){ try{ localStorage.setItem('videoteca', JSON.stringify({links,tpl,tplT,donos})); }catch(e){} }
 async function api(body, url=API){
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json().catch(()=>({}));
@@ -132,7 +133,11 @@ function putLocal(l){ const i=links.findIndex(x=>x.id===l.id); i>-1?links[i]=l:l
 async function saveLink(l){ if(!local) await api({acao:'salvar',link:l}); putLocal(l); if(local) persist(); render(); }
 async function saveMany(ls){ if(!local) await api({acao:'importar',links:ls}); ls.forEach(putLocal); if(local) persist(); render(); }
 async function delLink(id){ if(!local) await api({acao:'excluir',id}); links=links.filter(x=>x.id!==id); if(local) persist(); render(); }
-async function saveTpl(t){ if(!local) await api({acao:'modelo',texto:t}); tpl=t; if(local) persist(); render(); }
+async function saveTpl(t, tipo){
+  if(!local) await api({acao:'modelo',texto:t,tipo});
+  if(tipo==='treino') tplT=t; else tpl=t;
+  if(local) persist(); render(); renderT();
+}
 function fail(e){ toast(e&&e.message ? e.message : 'Não foi possível salvar. Tente de novo.'); }
 
 /* ---------- copiar ---------- */
@@ -328,11 +333,22 @@ function makeConfirma(p, o){
 const confirmaDel=makeConfirma('fDel', {nome:()=>editing.titulo, excluir:()=>delLink(editing.id), msg:'Vídeo excluído'});
 
 /* ---------- mensagem padrão ---------- */
-function prevCfg(){ $('cP').textContent=message({titulo:'Cancelar um título financeiro', url:'https://youtu.be/exemplo', categoria:'Next Fit Pay', mensagem:$('cT').value}); }
-$('mCfg').addEventListener('show.bs.modal',()=>{ $('cT').value=tpl; prevCfg(); });
+// O mesmo modal edita a mensagem dos vídeos ou a dos treinamentos, conforme o botão que abriu.
+let cfgTipo='';
+const cfgPadrao = () => cfgTipo==='treino' ? DEF_TPL_T : DEF_TPL;
+function prevCfg(){
+  const ex = cfgTipo==='treino' ? {titulo:'Cadastro de planos e contratos', url:'https://www.loom.com/share/exemplo', categoria:'Contrato'}
+    : {titulo:'Cancelar um título financeiro', url:'https://youtu.be/exemplo', categoria:'Next Fit Pay'};
+  $('cP').textContent=message({...ex, mensagem:$('cT').value}, cfgPadrao());
+}
+$('mCfg').addEventListener('show.bs.modal',e=>{
+  cfgTipo = e.relatedTarget?.dataset.tipo==='treino' ? 'treino' : '';
+  $('mCfgT').textContent = cfgTipo==='treino' ? 'Mensagem padrão dos treinamentos' : 'Mensagem padrão dos vídeos';
+  $('cT').value = cfgTipo==='treino' ? tplT : tpl; prevCfg();
+});
 $('cT').addEventListener('input',prevCfg);
-$('cR').onclick=()=>{ $('cT').value=DEF_TPL; prevCfg(); };
-$('fCfg').addEventListener('submit', async e=>{ e.preventDefault(); try{ await saveTpl($('cT').value.trim()||DEF_TPL); modal('mCfg')?.hide(); toast('Mensagem padrão salva'); }catch(err){ fail(err); } });
+$('cR').onclick=()=>{ $('cT').value=cfgPadrao(); prevCfg(); };
+$('fCfg').addEventListener('submit', async e=>{ e.preventDefault(); try{ await saveTpl($('cT').value.trim()||cfgPadrao(), cfgTipo); modal('mCfg')?.hide(); toast('Mensagem padrão salva'); }catch(err){ fail(err); } });
 
 /* ---------- importar ---------- */
 $('mImp').addEventListener('show.bs.modal',()=>showErr('iE',''));
@@ -361,7 +377,7 @@ const ICON_PASTA='<svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-
 const ICON_DOC='<svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg>';
 const ICON_PLUS_BTN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 
-let treinos=[], tcat='', editT=null, tLoading=true, tErro=false;
+let treinos=[], tShown=[], tcat='', editT=null, tLoading=true, tErro=false;
 let catsNovasT=[];  // categorias de treinamento criadas no seletor que ainda não têm treinamento salvo
 
 // Reconhece a plataforma pelo endereço, para mostrar o nome e um ícone com cor fixa.
@@ -388,6 +404,7 @@ function renderT(){
     .map(t=>({t,...score({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${plataforma(t.url).nome}`}, toks)}))
     .filter(x=>x.s>0)
     .sort(toks.length ? (a,b)=>b.s-a.s||a.t.titulo.localeCompare(b.t.titulo,'pt-BR') : (a,b)=>(b.t.criadoEm||0)-(a.t.criadoEm||0));
+  tShown = r.map(x=>x.t);
   $('tinfo').textContent = toks.length||tcat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
 
   $('tlist').innerHTML = r.map(({t,m})=>{ const p=plataforma(t.url); return `
@@ -402,11 +419,12 @@ function renderT(){
             </div>
             <h3 class="h6 fw-semibold mb-1">${highlight(t.titulo,m)}</h3>
             <div class="small text-body-secondary text-truncate detalhe">${esc(t.url)}</div>
-            ${t.descricao?`<p class="small text-body-secondary mb-0 mt-2 msg">${esc(t.descricao)}</p>`:''}
+            ${t.descricao?`<p class="small text-body-secondary mb-0 mt-2">${esc(t.descricao)}</p>`:''}
+            <p class="small text-body-secondary mb-0 mt-2 msg">${esc(message(t, tplT))}</p>
           </div>
           <div class="col-12 col-lg-auto d-flex flex-wrap gap-2">
-            <a class="btn btn-success fw-semibold" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(t.titulo)}">${ICON_OPEN}Abrir</a>
-            <button class="btn btn-outline-success" data-a="copiar" aria-label="Copiar o link de ${esc(t.titulo)}">${ICON_COPY}Copiar link</button>
+            <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar mensagem com link</button>
+            <a class="btn btn-outline-success" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(t.titulo)}">${ICON_OPEN}Abrir</a>
             <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(t.titulo)}">${ICON_EDIT}Editar</button>
           </div>
         </div>
@@ -465,11 +483,14 @@ const confirmaDelT=makeConfirma('tDel', {nome:()=>editT.titulo, excluir:()=>delT
 
 $('tNew').onclick=()=>openT();
 $('tq').addEventListener('input',renderT);
-$('tq').addEventListener('keydown',e=>{ if(e.key==='Escape'){ $('tq').value=''; renderT(); } });
+$('tq').addEventListener('keydown',async e=>{
+  if(e.key==='Enter'&&tShown[0]){ e.preventDefault(); toast(await copy(message(tShown[0], tplT)) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); }
+  if(e.key==='Escape'){ $('tq').value=''; renderT(); }
+});
 $('tcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; tcat=b.dataset.c===tcat?'':b.dataset.c; renderT(); });
 $('tlist').addEventListener('click',async e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const t=treinos.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!t) return;
   if(b.dataset.a==='edit') return openT(t);
-  toast(await copy(t.url) ? 'Link do treinamento copiado' : 'O navegador bloqueou a cópia'); });
+  toast(await copy(message(t, tplT)) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); });
 $('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); });
 
 /* ---------- cabeçalho ---------- */
@@ -508,8 +529,8 @@ $('empty').addEventListener('click',e=>{ const b=e.target.closest('[data-e]'); i
 /* ---------- inicialização ---------- */
 const LOCAL_MSG='Modo local: os vídeos e treinamentos ficam salvos só neste navegador.';
 const NUVEM_MSG='Salvo na nuvem: todo mundo com o link vê os mesmos vídeos e treinamentos.';
-function readLocal(){ try{ const d=JSON.parse(localStorage.getItem('videoteca')||'{}'); return {links:Array.isArray(d.links)?d.links:[], tpl:d.tpl||'', donos:Array.isArray(d.donos)&&d.donos.length?d.donos:null}; }catch(e){ return {links:[],tpl:'',donos:null}; } }
-function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; if(d.donos) donos=d.donos; treinos=readLocalT(); tLoading=false; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); renderT(); }
+function readLocal(){ try{ const d=JSON.parse(localStorage.getItem('videoteca')||'{}'); return {links:Array.isArray(d.links)?d.links:[], tpl:d.tpl||'', tplT:d.tplT||'', donos:Array.isArray(d.donos)&&d.donos.length?d.donos:null}; }catch(e){ return {links:[],tpl:'',tplT:'',donos:null}; } }
+function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; tplT=d.tplT||DEF_TPL_T; if(d.donos) donos=d.donos; treinos=readLocalT(); tLoading=false; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); renderT(); }
 
 async function load(){
   const r=await fetch(API,{cache:'no-store'});
@@ -517,7 +538,7 @@ async function load(){
   if(!r.ok||!ct.includes('json')) throw new Error('sem api');
   const d=await r.json();
   links=d.links.filter(l=>typeof l.titulo==='string'&&typeof l.url==='string');
-  tpl=d.modelo||DEF_TPL; loading=false;
+  tpl=d.modelo||DEF_TPL; tplT=d.modeloTreino||DEF_TPL_T; loading=false;
   if(Array.isArray(d.donos)&&d.donos.length){ donos=d.donos; }
   refreshPickers();
   if(!document.querySelector('.modal.show')) render();
