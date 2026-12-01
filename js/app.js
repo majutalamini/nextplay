@@ -473,24 +473,11 @@ $('tlist').addEventListener('click',async e=>{ const b=e.target.closest('button[
 $('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); });
 
 /* ---------- cabeçalho ---------- */
-// Números da seção em "pílulas" logo abaixo do título.
+// Números da seção em "pílulas", na linha acima da lista.
 function stats(id, carregando, itens){
   $(id).innerHTML = carregando ? '<span class="stat carregando">Carregando…</span>'
     : itens.map(([n,um,varios],i)=>`<span class="stat">${i?'':'<span class="ponto" aria-hidden="true"></span>'}<strong>${n}</strong> ${n===1?um:varios}</span>`).join(' ');
 }
-// Ao rolar, o cabeçalho fica compacto. Margem entre ligar e desligar para não ficar piscando.
-let rolou=false;
-addEventListener('scroll',()=>{
-  const y=scrollY, sobra=document.documentElement.scrollHeight-innerHeight;
-  const novo = rolou ? y>8 : y>72 && sobra>240;
-  if(novo!==rolou){ rolou=novo; document.body.classList.toggle('rolou',rolou); }
-},{passive:true});
-// A marca da barra lateral acompanha a altura do cabeçalho visível, para as duas linhas ficarem alinhadas.
-const roTopo=new ResizeObserver(()=>{
-  const t=[...document.querySelectorAll('.topo')].find(el=>el.offsetHeight);
-  if(t) document.documentElement.style.setProperty('--topo-h',t.offsetHeight+'px');
-});
-document.querySelectorAll('.topo').forEach(el=>roTopo.observe(el));
 
 /* ---------- navegação pela barra lateral ---------- */
 // A seção aberta fica no endereço (#videos ou #treinamentos), então recarregar a página mantém a aba.

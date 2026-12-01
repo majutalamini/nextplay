@@ -53,11 +53,10 @@ body { min-height: 100vh; overflow-x: clip; }
   display: flex; flex-direction: column; gap: 1.25rem; padding: 0 .875rem 1.25rem;
   background: var(--bs-tertiary-bg); border-right: 1px solid var(--bs-border-color);
 }
-/* A marca ocupa a mesma altura do cabeçalho da seção (--topo-h, medida no app.js),
-   e a linha de baixo dela continua a linha do cabeçalho. */
+/* A marca tem a mesma altura do cabeçalho da seção (--topo-h) e a linha de baixo dela continua a dele. */
 .marca {
   display: flex; align-items: center; gap: .75rem; color: var(--bs-body-color); text-decoration: none;
-  height: var(--topo-h, 5.5rem); margin-inline: -.875rem; padding-inline: 1.375rem; border-bottom: 1px solid var(--bs-border-color);
+  height: var(--topo-h); margin-inline: -.875rem; padding-inline: 1.375rem; border-bottom: 1px solid var(--bs-border-color);
 }
 .marca:hover { color: #fff; }
 .lateral-nav { display: flex; flex-direction: column; gap: .25rem; }
@@ -71,26 +70,27 @@ body { min-height: 100vh; overflow-x: clip; }
 .lateral-link .ic { margin: 0; flex: none; }
 .lateral-qtd { margin-left: auto; font-size: .75rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
 
-/* Cabeçalho de cada seção: ícone, título, descrição, números e ações.
-   Ao rolar a página ele fica compacto (só título e ações), para sobrar espaço para a lista. */
+/* Cabeçalho de cada seção: uma linha só, com a mesma altura da marca na barra lateral (--topo-h),
+   para as duas linhas de baixo ficarem alinhadas. Os números ficam acima da lista. */
+:root { --topo-h: 4.5rem; }
 .topo {
   position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--bs-border-color);
-  background: linear-gradient(180deg, rgba(24, 24, 27, .92), rgba(14, 14, 16, .88)); backdrop-filter: blur(12px);
+  background: rgba(14, 14, 16, .85); backdrop-filter: blur(12px);
 }
-.topo-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; transition: padding .2s ease; }
-.topo-titulo { display: flex; align-items: center; gap: .9rem; min-width: 0; }
+.topo-in { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: var(--topo-h); }
+.topo-titulo { display: flex; align-items: center; gap: .75rem; min-width: 0; }
 .topo-ic {
-  width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; color: var(--acento);
-  background: radial-gradient(circle at 30% 20%, rgba(74, 222, 128, .18), rgba(74, 222, 128, .04) 70%);
-  border: 1px solid rgba(74, 222, 128, .22); transition: width .2s ease, height .2s ease;
+  width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; color: var(--acento);
+  background: rgba(74, 222, 128, .08); border: 1px solid rgba(74, 222, 128, .22);
 }
-.topo-ic .ic { width: 20px; height: 20px; margin: 0; }
-.topo-h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; transition: font-size .2s ease; }
-.topo-sub { margin: .2rem 0 0; font-size: .9rem; color: var(--bs-secondary-color); }
-.topo-acoes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.topo-ic .ic { width: 18px; height: 18px; margin: 0; }
+.topo-h1 { margin: 0; font-size: 1.125rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }
+.topo-sub { margin: .1rem 0 0; font-size: .825rem; color: var(--bs-secondary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo-acoes { display: flex; flex: none; gap: .5rem; }
 .topo-acoes .btn { display: inline-flex; align-items: center; gap: .4rem; }
 .topo-acoes .btn .ic { margin: 0; }
-.topo-stats { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: 1rem; min-height: 2.6rem; }
+.topo-stats { display: flex; flex-wrap: wrap; gap: .5rem; }
+.topo-stats:empty { display: none; }
 .stat {
   display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .7rem; border-radius: 999px;
   font-size: .8rem; color: var(--bs-secondary-color); background: rgba(255, 255, 255, .03); border: 1px solid var(--bs-border-color);
@@ -99,16 +99,6 @@ body { min-height: 100vh; overflow-x: clip; }
 .stat .ponto { width: 6px; height: 6px; border-radius: 50%; background: var(--acento); }
 .stat.carregando { animation: pulsa 1.2s ease-in-out infinite; }
 @keyframes pulsa { 50% { opacity: .45; } }
-/* Bloco que recolhe suavemente quando o cabeçalho fica compacto */
-.recolhe { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .2s ease, opacity .2s ease; }
-.recolhe > * { overflow: hidden; min-height: 0; }
-@media (min-width: 992px) {
-  .rolou .topo-in { padding-block: .75rem; }
-  .rolou .topo-ic { width: 36px; height: 36px; }
-  .rolou .topo-h1 { font-size: 1.15rem; }
-  .rolou .recolhe { grid-template-rows: 0fr; opacity: 0; }
-  .rolou .topo-stats { padding-bottom: 0; min-height: 0; }
-}
 .logo {
   width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
   background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color);
@@ -240,6 +230,7 @@ mark { border-radius: 4px; padding: 0 2px; }
   .lateral-link { flex: none; }
   .lateral-link[aria-current=page] { box-shadow: none; }
   .topo { position: static; }
+  .topo-in { height: auto; flex-wrap: wrap; padding-block: 1rem; }
 }
 @media (max-width: 575.98px) { .video .url, .treino .detalhe { max-width: 100%; } .marca-txt { display: none; } .pagina { padding-inline: 1rem; } .topo-sub { display: none; } .topo-acoes { width: 100%; } .topo-acoes #bNew, .topo-acoes #tNew { flex: 1; justify-content: center; } }
-@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link, .topo-in, .topo-ic, .topo-h1, .recolhe { transition: none; } .stat.carregando { animation: none; } .picker-menu, .confirma, .confirma-card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link { transition: none; } .stat.carregando { animation: none; } .picker-menu, .confirma, .confirma-card { animation: none; } }

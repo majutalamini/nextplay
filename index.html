@@ -42,7 +42,7 @@
         <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
         <div class="min-w-0">
           <h1 class="topo-h1" id="hVid">Vídeos</h1>
-          <div class="recolhe"><p class="topo-sub">Encontre o vídeo certo e copie a mensagem pronta para o cliente.</p></div>
+          <p class="topo-sub">Encontre o vídeo certo e copie a mensagem pronta para o cliente.</p>
         </div>
       </div>
       <div class="topo-acoes">
@@ -54,7 +54,6 @@
           <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo vídeo</button>
       </div>
     </div>
-    <div class="pagina recolhe"><div class="topo-stats" id="count" aria-live="polite"></div></div>
   </header>
 
   <div class="pagina py-4 py-md-5">
@@ -71,7 +70,7 @@
     <div class="d-flex gap-2 chips pb-2 mb-3" id="cats" role="toolbar" aria-label="Categorias"></div>
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <span class="small text-body-secondary" id="info"></span>
+      <div class="d-flex flex-wrap align-items-center gap-2"><div class="topo-stats" id="count" aria-live="polite"></div><span class="small text-body-secondary" id="info"></span></div>
       <div class="d-flex align-items-center gap-2">
         <label for="sort" class="small text-body-secondary mb-0">Ordenar</label>
         <select id="sort" class="form-select form-select-sm w-auto">
@@ -94,7 +93,7 @@
         <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg></span>
         <div class="min-w-0">
           <h1 class="topo-h1" id="hTre">Treinamentos</h1>
-          <div class="recolhe"><p class="topo-sub">Links das gravações e materiais dos treinamentos do sistema.</p></div>
+          <p class="topo-sub">Links das gravações e materiais dos treinamentos do sistema.</p>
         </div>
       </div>
       <div class="topo-acoes">
@@ -102,7 +101,6 @@
           <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo treinamento</button>
       </div>
     </div>
-    <div class="pagina recolhe"><div class="topo-stats" id="tcount" aria-live="polite"></div></div>
   </header>
 
   <div class="pagina py-4 py-md-5">
@@ -114,7 +112,7 @@
     </section>
 
     <div class="d-flex gap-2 chips pb-2 mb-3" id="tcats" role="toolbar" aria-label="Categorias de treinamento"></div>
-    <p class="small text-body-secondary mb-3" id="tinfo"></p>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><div class="topo-stats" id="tcount" aria-live="polite"></div><span class="small text-body-secondary" id="tinfo"></span></div>
 
     <div class="d-flex flex-column gap-2" id="tlist"></div>
     <div id="tempty"></div>
