@@ -61,14 +61,25 @@ function highlight(text, marks){
 }
 
 /* ---------- mensagem ---------- */
-function message(l, modelo=tpl){
+// *negrito* e _itálico_ (o mesmo padrão do WhatsApp) viram <strong>/<em> na versão HTML.
+// Aplicado só ao modelo, antes de trocar as variáveis, para não mexer em "_" ou "*" de títulos e links.
+function fmt(s){
+  return s.replace(/\*([^*\s](?:[^*\n]*[^*\s])?)\*/g,'<strong>$1</strong>')
+    .replace(/(^|[^\p{L}\p{N}_])_([^_\s](?:[^_\n]*[^_\s])?)_(?![\p{L}\p{N}_])/gmu,'$1<em>$2</em>');
+}
+const VARS=/\{(titulo|Titulo|link|categoria)\}/g;
+// Texto da mensagem; com html=true devolve o HTML formatado (quebras de linha continuam como \n).
+function message(l, modelo=tpl, html=false){
   const t=l.titulo||'';
   const low = t.length>1 && t[1]===t[1].toLowerCase() ? t[0].toLowerCase()+t.slice(1) : t;
-  const raw = l.mensagem||modelo, url = l.url||'';
-  const txt = raw.replaceAll('{titulo}',low).replaceAll('{Titulo}',t).replaceAll('{link}',url).replaceAll('{categoria}',l.categoria||'');
+  const raw = l.mensagem||modelo, url = l.url||'', e = html ? esc : s=>s;
+  const v = {titulo:low, Titulo:t, link:url, categoria:l.categoria||''};
+  const txt = (html ? fmt(esc(raw)) : raw).replace(VARS,(_,k)=>e(v[k]));
   // Garante que o link sempre vá junto, mesmo se a mensagem não tiver {link}
-  return raw.includes('{link}') || !url ? txt : txt.trimEnd()+'\n'+url;
+  return raw.includes('{link}') || !url ? txt : txt.trimEnd()+'\n'+e(url);
 }
+// HTML para a área de transferência: parágrafos nas linhas em branco e <br> nas quebras simples.
+const paraHtml = h => h.split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
 
 /* ---------- tela ---------- */
 function cats(lista=links){ const m=new Map(); for(const l of lista){ const c=(l.categoria||'').trim()||'Sem categoria'; m.set(c,(m.get(c)||0)+1); } return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')); }
@@ -102,7 +113,7 @@ function render(){
             </div>
             <h3 class="h6 fw-semibold mb-1">${highlight(l.titulo,m)}</h3>
             <div class="small text-body-secondary text-truncate url">${esc(l.url)}</div>
-            <p class="small text-body-secondary mb-0 mt-2 msg">${esc(message(l))}</p>
+            <p class="small text-body-secondary mb-0 mt-2 msg">${message(l, tpl, true)}</p>
           </div>
           <div class="col-lg-auto d-flex flex-wrap gap-2">
             <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar mensagem com link</button>
@@ -141,13 +152,19 @@ async function saveTpl(t, tipo){
 function fail(e){ toast(e&&e.message ? e.message : 'Não foi possível salvar. Tente de novo.'); }
 
 /* ---------- copiar ---------- */
-async function copy(text){
+// Com html, copia em dois formatos: editores que aceitam formatação (chat do atendimento, e-mail) colam
+// com negrito/itálico e quebras de linha; os de texto puro (WhatsApp) recebem *negrito* e _itálico_.
+async function copy(text, html){
+  if(html && window.ClipboardItem && navigator.clipboard?.write){
+    try{ await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'}), 'text/html':new Blob([html],{type:'text/html'})})]); return true; }catch(e){}
+  }
   try{ await navigator.clipboard.writeText(text); return true; }
   catch(e){ const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select();
     let ok=false; try{ ok=document.execCommand('copy'); }catch(_){} ta.remove(); return ok; }
 }
+const copyMsg = (l, modelo=tpl) => copy(message(l, modelo), paraHtml(message(l, modelo, true)));
 async function doCopy(l, onlyUrl){
-  const ok = await copy(onlyUrl ? l.url : message(l));
+  const ok = await (onlyUrl ? copy(l.url) : copyMsg(l));
   toast(ok ? (onlyUrl ? 'Link copiado' : 'Mensagem com link copiada, é só colar para o cliente') : 'O navegador bloqueou a cópia');
   if(!ok) return;
   l.copiadoEm=Date.now();
@@ -339,8 +356,20 @@ const cfgPadrao = () => cfgTipo==='treino' ? DEF_TPL_T : DEF_TPL;
 function prevCfg(){
   const ex = cfgTipo==='treino' ? {titulo:'Cadastro de planos e contratos', url:'https://www.loom.com/share/exemplo', categoria:'Contrato'}
     : {titulo:'Cancelar um título financeiro', url:'https://youtu.be/exemplo', categoria:'Next Fit Pay'};
-  $('cP').textContent=message({...ex, mensagem:$('cT').value}, cfgPadrao());
+  $('cP').innerHTML=message({...ex, mensagem:$('cT').value}, cfgPadrao(), true);
 }
+// Negrito/itálico: envolve o texto selecionado com * ou _ (botões B/I e Ctrl+B / Ctrl+I).
+function marcar(ta, m){
+  const {selectionStart:a, selectionEnd:b, value:v}=ta, sel=v.slice(a,b);
+  if(sel && v.slice(a-1,a)===m && v.slice(b,b+1)===m){ ta.setRangeText(sel, a-1, b+1, 'select'); }   // já marcado: desfaz
+  else { ta.setRangeText(m+sel+m, a, b, 'end'); if(!sel) ta.setSelectionRange(a+1, a+1); else ta.setSelectionRange(a+1, b+1); }
+  ta.focus(); ta.dispatchEvent(new Event('input'));
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-fmt]'); if(b) marcar($(b.dataset.alvo), b.dataset.fmt); });
+['cT','fM'].forEach(id=>$(id).addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey) || e.altKey) return;
+  const m={b:'*', i:'_'}[e.key.toLowerCase()]; if(m){ e.preventDefault(); marcar(e.target, m); }
+}));
 $('mCfg').addEventListener('show.bs.modal',e=>{
   cfgTipo = e.relatedTarget?.dataset.tipo==='treino' ? 'treino' : '';
   $('mCfgT').textContent = cfgTipo==='treino' ? 'Mensagem padrão dos treinamentos' : 'Mensagem padrão dos vídeos';
@@ -420,7 +449,7 @@ function renderT(){
             <h3 class="h6 fw-semibold mb-1">${highlight(t.titulo,m)}</h3>
             <div class="small text-body-secondary text-truncate detalhe">${esc(t.url)}</div>
             ${t.descricao?`<p class="small text-body-secondary mb-0 mt-2">${esc(t.descricao)}</p>`:''}
-            <p class="small text-body-secondary mb-0 mt-2 msg">${esc(message(t, tplT))}</p>
+            <p class="small text-body-secondary mb-0 mt-2 msg">${message(t, tplT, true)}</p>
           </div>
           <div class="col-12 col-lg-auto d-flex flex-wrap gap-2">
             <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar mensagem com link</button>
@@ -484,13 +513,13 @@ const confirmaDelT=makeConfirma('tDel', {nome:()=>editT.titulo, excluir:()=>delT
 $('tNew').onclick=()=>openT();
 $('tq').addEventListener('input',renderT);
 $('tq').addEventListener('keydown',async e=>{
-  if(e.key==='Enter'&&tShown[0]){ e.preventDefault(); toast(await copy(message(tShown[0], tplT)) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); }
+  if(e.key==='Enter'&&tShown[0]){ e.preventDefault(); toast(await copyMsg(tShown[0], tplT) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); }
   if(e.key==='Escape'){ $('tq').value=''; renderT(); }
 });
 $('tcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; tcat=b.dataset.c===tcat?'':b.dataset.c; renderT(); });
 $('tlist').addEventListener('click',async e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const t=treinos.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!t) return;
   if(b.dataset.a==='edit') return openT(t);
-  toast(await copy(message(t, tplT)) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); });
+  toast(await copyMsg(t, tplT) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); });
 $('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); });
 
 /* ---------- cabeçalho ---------- */

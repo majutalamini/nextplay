@@ -10,7 +10,7 @@
 // POST /api/links { acao: 'modelo',  texto, tipo }   (tipo 'treino' = mensagem dos treinamentos)
 // POST /api/links { acao: 'dono',    nome }   (cria um novo dono)
 
-const { DB_URL, sql, str } = require('./_db');
+const { DB_URL, sql, str, txt } = require('./_db');
 
 const MAX_LINKS = 5000;
 const DONOS_INICIAIS = ['Kauã', 'Maria Julia', 'Central de ajuda'];
@@ -38,7 +38,7 @@ function clean(l, donos) {
   if (!l || typeof l !== 'object') throw new Error('Vídeo inválido.');
   const v = {
     id: str(l.id, 40), titulo: str(l.titulo, 160), url: str(l.url, 2000),
-    categoria: str(l.categoria, 60), dono: str(l.dono, 60), tags: str(l.tags, 200), mensagem: str(l.mensagem, 1000),
+    categoria: str(l.categoria, 60), dono: str(l.dono, 60), tags: str(l.tags, 200), mensagem: txt(l.mensagem, 1000),
     criadoEm: Number.isFinite(l.criadoEm) ? Math.trunc(l.criadoEm) : Date.now(),
   };
   if (!/^[a-z0-9]{4,40}$/i.test(v.id)) throw new Error('Identificador inválido.');
@@ -108,7 +108,7 @@ module.exports = async (req, res) => {
         break;
       case 'modelo':
         await sql(`INSERT INTO config (chave, valor) VALUES ($2, $1)
-          ON CONFLICT (chave) DO UPDATE SET valor=$1`, [str(b.texto, 1000), b.tipo === 'treino' ? 'modelo_treino' : 'modelo']);
+          ON CONFLICT (chave) DO UPDATE SET valor=$1`, [txt(b.texto, 1000), b.tipo === 'treino' ? 'modelo_treino' : 'modelo']);
         break;
       case 'dono': {
         const nome = str(b.nome, 60);

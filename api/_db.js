@@ -18,4 +18,9 @@ async function sql(query, params = []) {
 // Texto de uma linha: junta espaços e quebras de linha.
 const str = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 
-module.exports = { DB_URL, sql, str };
+// Texto de várias linhas (mensagens): mantém as quebras de linha e no máximo uma linha em branco seguida.
+const txt = (v, max) => (typeof v === 'string'
+  ? v.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max)
+  : '');
+
+module.exports = { DB_URL, sql, str, txt };

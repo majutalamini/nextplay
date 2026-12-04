@@ -140,7 +140,7 @@
         <div><label class="form-label" for="fDBtn">De quem é o vídeo</label><input type="hidden" id="fD"></div>
         <div><label class="form-label" for="fCBtn">Categoria</label><input type="hidden" id="fC"></div>
         <div><label class="form-label" for="fK">Palavras-chave <span class="text-body-secondary fw-normal">(opcional)</span></label><input class="form-control" id="fK" maxlength="200" placeholder="estorno, boleto, inadimplência"><div class="form-text">Separadas por vírgula. Ajudam a busca a encontrar o vídeo.</div></div>
-        <div><label class="form-label" for="fM">Mensagem própria <span class="text-body-secondary fw-normal">(opcional)</span></label><textarea class="form-control" id="fM" rows="3" maxlength="1000"></textarea><div class="form-text">Em branco, usa a mensagem padrão.</div></div>
+        <div><label class="form-label" for="fM">Mensagem própria <span class="text-body-secondary fw-normal">(opcional)</span></label><textarea class="form-control" id="fM" rows="3" maxlength="1000"></textarea><div class="form-text">Em branco, usa a mensagem padrão. <code>*negrito*</code> e <code>_itálico_</code> (Ctrl+B / Ctrl+I).</div></div>
         <div><div class="small text-body-secondary mb-1">Prévia do que será copiado</div><div class="prev rounded-3 p-3" id="fP"></div></div>
         <div class="alert alert-danger py-2 mb-0 d-none" id="fE"></div>
       </div>
@@ -170,8 +170,13 @@
     <form class="modal-content" id="fCfg">
       <div class="modal-header"><h2 class="modal-title h5" id="mCfgT">Mensagem padrão dos vídeos</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-body d-flex flex-column gap-3">
-        <div><label class="form-label" for="cT">Texto copiado junto com o link</label><textarea class="form-control" id="cT" rows="4" maxlength="1000"></textarea>
-          <div class="form-text">Use <code>{titulo}</code>, <code>{link}</code> e <code>{categoria}</code>. <code>{titulo}</code> entra com a 1ª letra minúscula; <code>{Titulo}</code> mantém como foi escrito.</div></div>
+        <div><div class="d-flex align-items-end justify-content-between gap-2 mb-2"><label class="form-label mb-0" for="cT">Texto copiado junto com o link</label>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Formatação">
+              <button type="button" class="btn btn-outline-secondary fw-bold px-3" data-fmt="*" data-alvo="cT" title="Negrito (Ctrl+B)" aria-label="Negrito">B</button>
+              <button type="button" class="btn btn-outline-secondary fst-italic px-3" data-fmt="_" data-alvo="cT" title="Itálico (Ctrl+I)" aria-label="Itálico">I</button>
+            </div></div>
+          <textarea class="form-control" id="cT" rows="5" maxlength="1000"></textarea>
+          <div class="form-text">Use <code>{titulo}</code>, <code>{link}</code> e <code>{categoria}</code>. <code>{titulo}</code> entra com a 1ª letra minúscula; <code>{Titulo}</code> mantém como foi escrito. <code>*negrito*</code> e <code>_itálico_</code>, como no WhatsApp; as quebras de linha são mantidas.</div></div>
         <div><div class="small text-body-secondary mb-1">Exemplo</div><div class="prev rounded-3 p-3" id="cP"></div></div>
       </div>
       <div class="modal-footer justify-content-between">
