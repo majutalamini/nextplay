@@ -46,8 +46,6 @@
         </div>
       </div>
       <div class="topo-acoes">
-        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mImp" title="Importar lista" aria-label="Importar lista">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg><span class="d-none d-md-inline">Importar lista</span></button>
         <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mCfg" title="Mensagem padrão" aria-label="Mensagem padrão">
           <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="d-none d-md-inline">Mensagem padrão</span></button>
         <button class="btn btn-success fw-semibold" id="bNew">
@@ -60,8 +58,10 @@
     <section class="busca mx-auto mb-4">
       <div class="input-group input-group-lg">
         <span class="input-group-text"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+        <button type="button" class="filtro-tag" id="qFiltro" hidden></button>
         <input id="q" type="search" class="form-control" placeholder="O que o cliente precisa? Ex.: cancelar titulo, contrato, pix…" autocomplete="off" aria-label="Buscar vídeos">
       </div>
+      <div class="filtro-aviso" id="qAviso" hidden></div>
       <p class="small text-body-secondary text-center mt-2 mb-0">
         <kbd>/</kbd> busca · <kbd>Enter</kbd> copia a mensagem do 1º resultado · <kbd>Esc</kbd> limpa · ignora acentos e erros de digitação
       </p>
@@ -109,8 +109,10 @@
     <section class="busca mx-auto mb-4">
       <div class="input-group input-group-lg">
         <span class="input-group-text"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+        <button type="button" class="filtro-tag" id="tqFiltro" hidden></button>
         <input id="tq" type="search" class="form-control" placeholder="Buscar treinamento por título, descrição ou categoria…" autocomplete="off" aria-label="Buscar treinamentos">
       </div>
+      <div class="filtro-aviso" id="tqAviso" hidden></div>
       <p class="small text-body-secondary text-center mt-2 mb-0">
         <kbd>/</kbd> busca · <kbd>Enter</kbd> copia a mensagem do 1º resultado · <kbd>Esc</kbd> limpa
       </p>
@@ -183,26 +185,6 @@
         <button type="button" class="btn btn-link text-body-secondary" id="cR">Restaurar padrão</button>
         <div class="d-flex gap-2"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit">Salvar</button></div>
       </div>
-    </form>
-  </div>
-</div>
-
-<!-- Modal: importar lista -->
-<div class="modal fade" id="mImp" tabindex="-1" aria-labelledby="mImpT" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-lg">
-    <form class="modal-content" id="fImp">
-      <div class="modal-header"><h2 class="modal-title h5" id="mImpT">Importar lista</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-body d-flex flex-column gap-3">
-        <div><label class="form-label" for="iT">Cole um vídeo por linha</label>
-          <textarea class="form-control font-monospace small" id="iT" rows="8" placeholder="Cancelar um título financeiro | https://youtu.be/abc | Next Fit Pay&#10;Como assinar um contrato - https://youtu.be/xyz"></textarea>
-          <div class="form-text">Formato: <code>Título | link | categoria</code> (categoria opcional). Linhas no estilo do Discord, como <code>Título - https://…</code>, também funcionam.</div></div>
-        <div class="row g-3">
-          <div class="col-sm"><label class="form-label" for="iDBtn">De quem são os vídeos</label><input type="hidden" id="iD"></div>
-          <div class="col-sm"><label class="form-label" for="iCBtn">Categoria para linhas sem categoria</label><input type="hidden" id="iC"></div>
-        </div>
-        <div class="alert alert-danger py-2 mb-0 d-none" id="iE"></div>
-      </div>
-      <div class="modal-footer"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit">Importar</button></div>
     </form>
   </div>
 </div>

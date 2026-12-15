@@ -89,13 +89,27 @@ function chips(cs, total, atual){
     return `<button type="button" class="btn btn-sm rounded-pill ${on?'btn-success':'btn-outline-secondary'}" data-c="${esc(c)}" aria-pressed="${on}">${c?esc(c):'Todos'} <span class="badge rounded-pill ${on?'text-bg-dark':'text-bg-secondary'} ms-1">${n}</span></button>`; }).join('');
 }
 
+// Deixa explícito na busca quando há um filtro de categoria: etiqueta dentro da barra e aviso logo abaixo,
+// com quantos resultados ficaram de fora por causa do filtro.
+function filtroVisivel(q, c, fora){
+  const tag=$(q+'Filtro'), av=$(q+'Aviso');
+  $(q).closest('.input-group').classList.toggle('filtrada', !!c);
+  tag.hidden=av.hidden=!c;
+  if(!c){ tag.innerHTML=av.innerHTML=''; return; }
+  tag.innerHTML=`<span class="cor" style="--h:${hue(c)}"></span>${esc(c)}<span class="filtro-x" aria-hidden="true">×</span>`;
+  tag.title=`Remover filtro de categoria “${c}”`; tag.setAttribute("aria-label", tag.title);
+  av.innerHTML=`<svg class="ic" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>Buscando só na categoria <strong>${esc(c)}</strong>${fora?` · ${fora} resultado${fora===1?'':'s'} em outras categorias`:''}<button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" data-limpa>Buscar em todas</button>`;
+}
+const naCat=(x,c)=>!c || ((x.categoria||'').trim()||'Sem categoria')===c;
+
 function render(){
   const toks=words($('q').value.trim()).filter(w=>!STOP.has(w)), sort=$('sort').value, cs=cats();
   $('cats').innerHTML = chips(cs, links.length, cat);
   $('nVid').textContent = links.length || '';
   stats('count', loading, [[links.length,'vídeo','vídeos'], [cs.length,'categoria','categorias'], [new Set(links.map(l=>l.dono).filter(Boolean)).size,'dono','donos']]);
 
-  const r = links.filter(l=>!cat || ((l.categoria||'').trim()||'Sem categoria')===cat).map(l=>({l,...score(l,toks)})).filter(x=>x.s>0);
+  const todos = links.map(l=>({l,...score(l,toks)})).filter(x=>x.s>0), r = todos.filter(x=>naCat(x.l,cat));
+  filtroVisivel('q', cat, toks.length ? todos.length-r.length : 0);
   const by = {new:(a,b)=>(b.l.criadoEm||0)-(a.l.criadoEm||0), az:(a,b)=>a.l.titulo.localeCompare(b.l.titulo,'pt-BR'), used:(a,b)=>(b.l.copiadoEm||0)-(a.l.copiadoEm||0)};
   r.sort(sort==='rel' ? (toks.length ? (a,b)=>b.s-a.s||a.l.titulo.localeCompare(b.l.titulo,'pt-BR') : by.new) : by[sort]);
   shown = r.map(x=>x.l);
@@ -125,9 +139,9 @@ function render(){
     </article>`).join('');
 
   $('empty').innerHTML = loading ? '' : !links.length
-    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Sua biblioteca está vazia</h2><p class="text-body-secondary">Adicione o primeiro vídeo ou cole a lista que hoje está no Discord.</p>
-       <div class="d-flex flex-wrap justify-content-center gap-2"><button class="btn btn-success fw-semibold" data-e="new">Novo vídeo</button><button class="btn btn-outline-light" data-e="imp">Importar lista</button></div></div>`
-    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">Tente outra palavra${cat?' ou remova o filtro de categoria':''}.</p></div>` : '';
+    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Sua biblioteca está vazia</h2><p class="text-body-secondary">Adicione o primeiro vídeo para a equipe encontrar tudo num lugar só.</p>
+       <button class="btn btn-success fw-semibold" data-e="new">Novo vídeo</button></div>`
+    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">${cat?`Nenhum resultado na categoria <strong>${esc(cat)}</strong>.`:'Tente outra palavra.'}</p>${cat?'<button type="button" class="btn btn-outline-light mt-3" data-limpa>Buscar em todas as categorias</button>':''}</div>` : '';
 }
 
 /* ---------- armazenamento ---------- */
@@ -297,17 +311,17 @@ function makePicker(id, o){
 const setVal=(id,v)=>pickers[id].set(v);
 function refreshPickers(){ for(const p of Object.values(pickers)) p.show(); }
 
-for(const id of ['fD','iD']) makePicker(id, {
+makePicker('fD', {
   items:donoItems, icone:avatar, placeholder:'Selecione…', busca:'Buscar ou adicionar dono…',
   criar:nome=>addDono(nome), criarTxt:t=>`Adicionar dono “${t}”`,
-  criado:n=>{ showErr(id==='fD'?'fE':'iE',''); refreshPickers(); toast(`Dono “${n}” adicionado`); },
-  erro:e=>showErr(id==='fD'?'fE':'iE', e.message||'Não foi possível adicionar o dono.'),
+  criado:n=>{ showErr('fE',''); refreshPickers(); toast(`Dono “${n}” adicionado`); },
+  erro:e=>showErr('fE', e.message||'Não foi possível adicionar o dono.'),
 });
-for(const id of ['fC','iC']) makePicker(id, {
+makePicker('fC', {
   items:()=>catItems(), icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
   criar:t=>{ const c=t.slice(0,60); if(!catsNovas.some(x=>mesmoNome(x,c))) catsNovas.push(c); return c; },
   criarTxt:t=>`Criar categoria “${t}”`,
-  onChange:()=>{ if(id==='fC') prevLink(); },
+  onChange:()=>prevLink(),
 });
 /* ---------- novo / editar ---------- */
 function formVal(){ return {titulo:$('fT').value.trim(), url:$('fU').value.trim(), categoria:$('fC').value.trim(), tags:$('fK').value.trim(), mensagem:$('fM').value.trim(), dono:$('fD').value}; }
@@ -379,25 +393,6 @@ $('cT').addEventListener('input',prevCfg);
 $('cR').onclick=()=>{ $('cT').value=cfgPadrao(); prevCfg(); };
 $('fCfg').addEventListener('submit', async e=>{ e.preventDefault(); try{ await saveTpl($('cT').value.trim()||cfgPadrao(), cfgTipo); modal('mCfg')?.hide(); toast('Mensagem padrão salva'); }catch(err){ fail(err); } });
 
-/* ---------- importar ---------- */
-$('mImp').addEventListener('show.bs.modal',()=>showErr('iE',''));
-$('mImp').addEventListener('shown.bs.modal',()=>$('iT').focus());
-$('fImp').addEventListener('submit', async e=>{ e.preventDefault(); const def=$('iC').value.trim(), dono=$('iD').value, out=[]; let bad=0;
-  if(!donos.includes(dono)) return showErr('iE','Selecione de quem são os vídeos.');
-  for(const raw of $('iT').value.split('\n')){ const line=raw.trim(); if(!line) continue;
-    const um=line.match(/https?:\/\/\S+/i); if(!um){ bad++; continue; }
-    let titulo, categoria=def;
-    if(line.includes('|')){ const p=line.split('|').map(s=>s.trim()); titulo=p[0]; categoria=p[2]||def; }
-    else titulo=line.replace(um[0],'').replace(/[\s\-–—:]+$/,'').replace(/^[\s\-–—:]+/,'').trim();
-    const url=um[0].replace(/[)>,.]+$/,'');
-    if(!titulo){ bad++; continue; }
-    if(links.some(x=>x.url===url)||out.some(x=>x.url===url)) continue;
-    out.push({id:uid(), titulo, url, categoria, dono, tags:'', mensagem:'', criadoEm:Date.now()});
-  }
-  if(!out.length) return showErr('iE', bad?'Nenhuma linha reconhecida. Cada linha precisa de um título e um link.':'Nada novo para importar.');
-  try{ await saveMany(out); modal('mImp')?.hide(); $('iT').value='';
-    toast(`${out.length} vídeo${out.length>1?'s':''} importado${out.length>1?'s':''}${bad?` · ${bad} linha(s) ignorada(s)`:''}`); }catch(err){ fail(err); } });
-
 /* ---------- treinamentos ---------- */
 // Cada treinamento é um link (gravação, pasta no Drive, Loom…), com título, categoria e descrição.
 const API_T='/api/treinamentos', LS_T='videoteca-treinamentos';
@@ -429,9 +424,10 @@ function renderT(){
   $('nTre').textContent = treinos.length || '';
   stats('tcount', tLoading, [[treinos.length,'treinamento','treinamentos'], [cs.length,'categoria','categorias']]);
 
-  const r = treinos.filter(t=>!tcat || ((t.categoria||'').trim()||'Sem categoria')===tcat)
-    .map(t=>({t,...score({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${plataforma(t.url).nome}`}, toks)}))
-    .filter(x=>x.s>0)
+  const todosT = treinos.map(t=>({t,...score({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${plataforma(t.url).nome}`}, toks)}))
+    .filter(x=>x.s>0);
+  filtroVisivel('tq', tcat, toks.length ? todosT.filter(x=>!naCat(x.t,tcat)).length : 0);
+  const r = todosT.filter(x=>naCat(x.t,tcat))
     .sort(toks.length ? (a,b)=>b.s-a.s||a.t.titulo.localeCompare(b.t.titulo,'pt-BR') : (a,b)=>(b.t.criadoEm||0)-(a.t.criadoEm||0));
   tShown = r.map(x=>x.t);
   $('tinfo').textContent = toks.length||tcat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
@@ -465,7 +461,7 @@ function renderT(){
     : !treinos.length
     ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Nenhum treinamento ainda</h2><p class="text-body-secondary">Adicione os links das gravações e materiais dos treinamentos do sistema para a equipe encontrar tudo num lugar só.</p>
        <button class="btn btn-success fw-semibold" data-e="novo">${ICON_PLUS_BTN}Novo treinamento</button></div>`
-    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">Tente outra palavra${tcat?' ou remova o filtro de categoria':''}.</p></div>` : '';
+    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">${tcat?`Nenhum resultado na categoria <strong>${esc(tcat)}</strong>.`:'Tente outra palavra.'}</p>${tcat?'<button type="button" class="btn btn-outline-light mt-3" data-limpa>Buscar em todas as categorias</button>':''}</div>` : '';
 }
 
 /* armazenamento dos treinamentos */
@@ -520,7 +516,9 @@ $('tcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c
 $('tlist').addEventListener('click',async e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const t=treinos.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!t) return;
   if(b.dataset.a==='edit') return openT(t);
   toast(await copyMsg(t, tplT) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); });
-$('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); });
+$('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); else if(e.target.closest('[data-limpa]')){ tcat=''; renderT(); } });
+$('tqFiltro').onclick=()=>{ tcat=''; renderT(); $('tq').focus(); };
+$('tqAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ tcat=''; renderT(); $('tq').focus(); } });
 
 /* ---------- cabeçalho ---------- */
 // Números da seção em "pílulas", na linha acima da lista.
@@ -553,7 +551,9 @@ document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT
 $('cats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; cat=b.dataset.c===cat?'':b.dataset.c; render(); });
 $('list').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const l=links.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!l) return;
   if(b.dataset.a==='edit') openLink(l); else doCopy(l, b.dataset.a==='url'); });
-$('empty').addEventListener('click',e=>{ const b=e.target.closest('[data-e]'); if(!b) return; b.dataset.e==='new' ? openLink() : modal('mImp')?.show(); });
+$('empty').addEventListener('click',e=>{ if(e.target.closest('[data-e=new]')) openLink(); else if(e.target.closest('[data-limpa]')){ cat=''; render(); } });
+$('qFiltro').onclick=()=>{ cat=''; render(); $('q').focus(); };
+$('qAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ cat=''; render(); $('q').focus(); } });
 
 /* ---------- inicialização ---------- */
 const LOCAL_MSG='Modo local: os vídeos e treinamentos ficam salvos só neste navegador.';
