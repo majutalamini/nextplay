@@ -1,5 +1,5 @@
-// Biblioteca: vídeos (busca, categorias, cadastro e cópia com mensagem) e treinamentos (links das gravações e materiais),
-// com uma barra lateral para navegar entre as duas seções.
+// Biblioteca: vídeos (busca, categorias, cadastro e cópia com mensagem), treinamentos (links das gravações e materiais)
+// e barras (respostas prontas com texto e imagens), com uma barra lateral para navegar entre as seções.
 // Os componentes visuais (modais e toast) são do Bootstrap 5; aqui fica só a lógica da aplicação.
 {
 const $ = id => document.getElementById(id);
@@ -380,7 +380,7 @@ function marcar(ta, m){
   ta.focus(); ta.dispatchEvent(new Event('input'));
 }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-fmt]'); if(b) marcar($(b.dataset.alvo), b.dataset.fmt); });
-['cT','fM'].forEach(id=>$(id).addEventListener('keydown',e=>{
+['cT','fM','bX'].forEach(id=>$(id).addEventListener('keydown',e=>{
   if(!(e.ctrlKey||e.metaKey) || e.altKey) return;
   const m={b:'*', i:'_'}[e.key.toLowerCase()]; if(m){ e.preventDefault(); marcar(e.target, m); }
 }));
@@ -520,6 +520,236 @@ $('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT
 $('tqFiltro').onclick=()=>{ tcat=''; renderT(); $('tq').focus(); };
 $('tqAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ tcat=''; renderT(); $('tq').focus(); } });
 
+/* ---------- barras ---------- */
+// Respostas prontas do suporte: título, categoria, texto e imagens.
+// "Copiar barra" leva o texto e as imagens juntos; clicar numa miniatura copia só aquela imagem.
+const API_B='/api/barras', LS_B='nextplay-barras';
+const MAX_IMGS=10, MAX_LADO=1920, MAX_IMG=1000000, MAX_ENVIO=3500000;  // tamanhos em caracteres da data URL
+const ICON_IMG='<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
+
+let barras=[], bShown=[], bcat='', editB=null, bLoading=true, bErro=false, bImgs=[];
+let catsNovasB=[];  // categorias de barra criadas no seletor que ainda não têm barra salvo
+const qtdB = n => `${n} barra${n===1?'':'s'}`;
+const imgUrl = id => `${API_B}?img=${encodeURIComponent(id)}`;
+// Na API as imagens chegam só com o id; no modo local cada uma já tem o conteúdo (data URL).
+const doServidor = b => ({...b, imagens:(Array.isArray(b.imagens)?b.imagens:[]).filter(id=>typeof id==='string').map(id=>({id, src:imgUrl(id)}))});
+
+/* imagens: leitura, redução e conversão */
+function carregarImg(src){
+  return new Promise((ok,err)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>err(new Error('Não foi possível ler a imagem.')); i.src=src; });
+}
+// Reduz para no máximo MAX_LADO px. Mantém PNG (fica nítido em prints de tela); se ficar pesado, passa para JPEG.
+async function prepImg(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await carregarImg(url), k=Math.min(1, MAX_LADO/Math.max(img.naturalWidth, img.naturalHeight));
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.naturalWidth*k)); c.height=Math.max(1,Math.round(img.naturalHeight*k));
+    const g=c.getContext('2d'); g.drawImage(img,0,0,c.width,c.height);
+    let d=c.toDataURL('image/png');
+    if(d.length>MAX_IMG){
+      g.globalCompositeOperation='destination-over'; g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);  // fundo branco no lugar da transparência
+      for(const q of [.9,.8,.7,.6,.5]){ d=c.toDataURL('image/jpeg',q); if(d.length<=MAX_IMG) break; }
+    }
+    if(d.length>MAX_IMG) throw new Error('Imagem grande demais. Tente uma menor.');
+    return d;
+  }finally{ URL.revokeObjectURL(url); }
+}
+async function pngBlob(src){
+  const i=await carregarImg(src), c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight;
+  c.getContext('2d').drawImage(i,0,0);
+  return new Promise((ok,err)=>c.toBlob(b=>b?ok(b):err(new Error('Não foi possível copiar a imagem.')),'image/png'));
+}
+// Para colar fora daqui (chat, e-mail), a imagem precisa ir dentro do HTML, como data URL.
+async function dataUrl(src){
+  if(src.startsWith('data:')) return src;
+  const blob=await (await fetch(src)).blob();
+  return new Promise((ok,err)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>err(r.error); r.readAsDataURL(blob); });
+}
+
+/* copiar */
+async function barraHtml(b){
+  const srcs=await Promise.all(b.imagens.map(i=>dataUrl(i.src)));
+  return (b.texto?paraHtml(fmt(esc(b.texto))):'') + srcs.map(s=>`<p><img src="${s}" style="max-width:100%;height:auto"></p>`).join('');
+}
+// Devolve 'ok' (texto e imagens), 'texto' (só o texto, o navegador não deixou copiar as imagens) ou false.
+async function copyBarra(b){
+  const txt=b.texto||'';
+  if(!b.imagens.length) return await copy(txt, paraHtml(fmt(esc(txt)))) ? 'ok' : false;
+  if(window.ClipboardItem && navigator.clipboard?.write){
+    try{
+      // As imagens são carregadas depois do clique; o ClipboardItem aceita promessas para não perder a permissão de copiar.
+      const tipos={'text/html': barraHtml(b).then(h=>new Blob([h],{type:'text/html'}))};
+      if(txt) tipos['text/plain']=new Blob([txt],{type:'text/plain'});
+      else if(b.imagens.length===1) tipos['image/png']=pngBlob(b.imagens[0].src);  // só uma imagem: cola até onde não aceita HTML (WhatsApp)
+      await navigator.clipboard.write([new ClipboardItem(tipos)]);
+      return 'ok';
+    }catch(e){}
+  }
+  return txt && await copy(txt) ? 'texto' : false;
+}
+async function copiarBarra(b){
+  const r=await copyBarra(b);
+  toast(r==='ok' ? 'Barra copiado, é só colar para o cliente'
+    : r==='texto' ? 'Só o texto foi copiado; copie as imagens clicando nelas' : 'O navegador bloqueou a cópia');
+  if(!r) return;
+  b.copiadoEm=Date.now();
+  if(local){ try{ persistB(barras); }catch(e){} } else api({acao:'copiado', id:b.id}, API_B).catch(()=>{});
+}
+async function copiarImagem(src){
+  try{
+    if(!window.ClipboardItem || !navigator.clipboard?.write) throw new Error();
+    await navigator.clipboard.write([new ClipboardItem({'image/png':pngBlob(src)})]);
+    toast('Imagem copiada');
+  }catch(e){ toast('O navegador bloqueou a cópia da imagem'); }
+}
+
+/* lista */
+function renderB(){
+  const toks=words($('bq').value.trim()).filter(w=>!STOP.has(w)), cs=cats(barras);
+  $('bcats').innerHTML = chips(cs, barras.length, bcat);
+  $('nBar').textContent = barras.length || '';
+  stats('bcount', bLoading, [[barras.length,'barra','barras'], [cs.length,'categoria','categorias']]);
+
+  const todos = barras.map(b=>({b,...score({titulo:b.titulo, categoria:b.categoria, tags:b.texto}, toks)})).filter(x=>x.s>0);
+  filtroVisivel('bq', bcat, toks.length ? todos.filter(x=>!naCat(x.b,bcat)).length : 0);
+  const r = todos.filter(x=>naCat(x.b,bcat))
+    .sort(toks.length ? (x,y)=>y.s-x.s||x.b.titulo.localeCompare(y.b.titulo,'pt-BR') : (x,y)=>(y.b.criadoEm||0)-(x.b.criadoEm||0));
+  bShown = r.map(x=>x.b);
+  $('binfo').textContent = toks.length||bcat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
+
+  $('blist').innerHTML = r.map(({b,m},i)=>{ const n=b.imagens.length; return `
+    <article class="card video barra border rounded-4${i===0&&toks.length?' top':''}" data-id="${esc(b.id)}">
+      <div class="card-body p-3 p-md-4">
+        <div class="row g-3 align-items-center">
+          <div class="col-lg min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <span class="badge rounded-pill text-bg-success">${esc(b.categoria||'Sem categoria')}</span>
+              ${n?`<span class="small text-body-secondary">${ICON_IMG}${n} image${n===1?'m':'ns'}</span>`:''}
+              ${i===0&&toks.length?'<span class="small text-success">Enter copia este</span>':''}
+            </div>
+            <h3 class="h6 fw-semibold mb-1">${highlight(b.titulo,m)}</h3>
+            ${b.texto?`<p class="small text-body-secondary mb-0 msg">${fmt(esc(b.texto))}</p>`:''}
+            ${n?`<div class="barra-thumbs mt-2">${b.imagens.map((im,k)=>`<button type="button" class="barra-thumb" data-img="${k}" title="Copiar esta imagem" aria-label="Copiar imagem ${k+1} de ${esc(b.titulo)}"><img src="${esc(im.src)}" alt="" loading="lazy"><span class="barra-thumb-ic" aria-hidden="true">${ICON_COPY}</span></button>`).join('')}</div>`:''}
+          </div>
+          <div class="col-lg-auto d-flex flex-wrap gap-2">
+            <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar barra</button>
+            <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(b.titulo)}">${ICON_EDIT}Editar</button>
+          </div>
+        </div>
+      </div>
+    </article>`; }).join('');
+
+  $('bempty').innerHTML = bLoading ? '' : bErro && !barras.length
+    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Não foi possível carregar os barras</h2><p class="text-body-secondary mb-0">Recarregue a página para tentar de novo.</p></div>`
+    : !barras.length
+    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Nenhum barra ainda</h2><p class="text-body-secondary">Cadastre as respostas que você mais usa no suporte, com texto e imagens, e copie com um clique.</p>
+       <button class="btn btn-success fw-semibold" data-e="novo">${ICON_PLUS_BTN}Novo barra</button></div>`
+    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">${bcat?`Nenhum resultado na categoria <strong>${esc(bcat)}</strong>.`:'Tente outra palavra.'}</p>${bcat?'<button type="button" class="btn btn-outline-light mt-3" data-limpa>Buscar em todas as categorias</button>':''}</div>` : '';
+}
+
+/* armazenamento dos barras */
+function persistB(lista){ try{ localStorage.setItem(LS_B, JSON.stringify(lista)); }catch(e){ throw new Error('Não há espaço no navegador para salvar. Use menos imagens ou imagens menores.'); } }
+function readLocalB(){
+  try{ const d=JSON.parse(localStorage.getItem(LS_B)||'[]');
+    return (Array.isArray(d)?d:[]).filter(b=>b&&typeof b.titulo==='string').map(b=>({...b, imagens:Array.isArray(b.imagens)?b.imagens:[]})); }
+  catch(e){ return []; }
+}
+async function saveBarra(b){
+  const lista=[b, ...barras.filter(x=>x.id!==b.id)];
+  if(local) persistB(lista);
+  else await api({acao:'salvar', barra:{id:b.id, titulo:b.titulo, categoria:b.categoria, texto:b.texto, criadoEm:b.criadoEm,
+    imagens:b.imagens.map(i=>i.src.startsWith('data:') ? {id:i.id, dados:i.src} : {id:i.id})}}, API_B);
+  barras=lista; renderB();
+}
+async function delBarra(b){
+  const lista=barras.filter(x=>x.id!==b.id);
+  if(local) persistB(lista); else await api({acao:'excluir', id:b.id}, API_B);
+  barras=lista; renderB();
+}
+
+/* formulário de novo / editar barra */
+makePicker('bC', {
+  items:()=>catItems(barras, catsNovasB, qtdB), icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
+  criar:t=>{ const c=t.slice(0,60); if(!catsNovasB.some(x=>mesmoNome(x,c))) catsNovasB.push(c); return c; },
+  criarTxt:t=>`Criar categoria “${t}”`,
+});
+function drawImgs(){
+  $('bImgs').innerHTML = bImgs.map((im,k)=>`<div class="barra-up"><img src="${esc(im.src)}" alt="Imagem ${k+1}"><button type="button" class="barra-up-x" data-rm="${k}" title="Remover imagem" aria-label="Remover imagem ${k+1}">×</button></div>`).join('')
+    + (bImgs.length<MAX_IMGS ? `<button type="button" class="barra-add" data-add>${ICON_PLUS}<span>Adicionar imagem</span><small>ou Ctrl+V</small></button>` : '');
+}
+let bProcessando=0;
+async function addImgs(files){
+  const lista=[...files].filter(f=>f&&f.type.startsWith('image/'));
+  if(!lista.length) return;
+  showErr('bE','');
+  const livres=MAX_IMGS-bImgs.length;
+  if(lista.length>livres) showErr('bE',`Cada barra aceita até ${MAX_IMGS} imagens.`);
+  bProcessando++; $('bSave').disabled=true;
+  try{
+    for(const f of lista.slice(0,Math.max(0,livres))){
+      try{ bImgs.push({id:uid(), src:await prepImg(f)}); drawImgs(); }catch(e){ showErr('bE', e.message); }
+    }
+  }finally{ if(!--bProcessando) $('bSave').disabled=false; }
+}
+function openB(b){
+  editB=b||null;
+  $('mBarT').textContent=b?'Editar barra':'Novo barra';
+  $('bDel').classList.toggle('d-none',!b); confirmaDelB(false,false); showErr('bE','');
+  $('bT').value=b?.titulo||''; $('bX').value=b?.texto||'';
+  setVal('bC', b?.categoria||(bcat&&bcat!=='Sem categoria'?bcat:''));
+  bImgs=(b?.imagens||[]).map(i=>({...i})); drawImgs();
+  modal('mBar')?.show();
+}
+$('mBar').addEventListener('shown.bs.modal',()=>$('bT').focus());
+$('bImgs').addEventListener('click',e=>{
+  const rm=e.target.closest('[data-rm]');
+  if(rm){ bImgs.splice(+rm.dataset.rm,1); drawImgs(); showErr('bE',''); return; }
+  if(e.target.closest('[data-add]')) $('bFile').click();
+});
+$('bFile').addEventListener('change',e=>{ addImgs(e.target.files); e.target.value=''; });
+// Arrastar e soltar imagens na área das imagens.
+$('bImgs').addEventListener('dragover',e=>{ if([...e.dataTransfer.types].includes('Files')){ e.preventDefault(); $('bImgs').classList.add('arrastando'); } });
+$('bImgs').addEventListener('dragleave',e=>{ if(!$('bImgs').contains(e.relatedTarget)) $('bImgs').classList.remove('arrastando'); });
+$('bImgs').addEventListener('drop',e=>{ e.preventDefault(); $('bImgs').classList.remove('arrastando'); addImgs(e.dataTransfer.files); });
+// Ctrl+V com o formulário aberto: imagens da área de transferência entram como imagens; texto cola normalmente.
+document.addEventListener('paste',e=>{
+  if(!$('mBar').classList.contains('show') || !$('bDelBox').classList.contains('d-none')) return;
+  const imgs=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile());
+  if(!imgs.length) return;
+  e.preventDefault(); addImgs(imgs);
+});
+$('fBar').addEventListener('submit', async e=>{ e.preventDefault();
+  if(bProcessando) return;
+  const v={titulo:$('bT').value.trim(), categoria:$('bC').value.trim(), texto:$('bX').value.replace(/\r\n?/g,'\n').trim()};
+  if(!v.titulo) return showErr('bE','Informe o título.');
+  if(!v.texto && !bImgs.length) return showErr('bE','Escreva o texto ou adicione uma imagem.');
+  const novas=bImgs.filter(i=>i.src.startsWith('data:')).reduce((s,i)=>s+i.src.length,0);
+  if(!local && novas>MAX_ENVIO) return showErr('bE','As imagens novas são grandes demais para salvar de uma vez. Salve com menos imagens e adicione as outras editando o barra.');
+  const b={...(editB||{}), ...v, imagens:bImgs.map(i=>({...i})), id:editB?.id||uid(), criadoEm:editB?.criadoEm||Date.now()};
+  $('bSave').disabled=true;
+  try{ await saveBarra(b); modal('mBar')?.hide(); toast(editB?'Barra atualizado':'Barra salvo'); }
+  catch(err){ showErr('bE', err?.message||'Não foi possível salvar. Tente de novo.'); }
+  finally{ $('bSave').disabled=false; }
+});
+const confirmaDelB=makeConfirma('bDel', {nome:()=>editB.titulo, excluir:()=>delBarra(editB), msg:'Barra excluído'});
+
+$('bBarNew').onclick=()=>openB();
+$('bq').addEventListener('input',renderB);
+$('bq').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&bShown[0]){ e.preventDefault(); copiarBarra(bShown[0]); }
+  if(e.key==='Escape'){ $('bq').value=''; renderB(); }
+});
+$('bcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; bcat=b.dataset.c===bcat?'':b.dataset.c; renderB(); });
+$('blist').addEventListener('click',e=>{
+  const el=e.target.closest('button[data-a],button[data-img]'); if(!el) return;
+  const b=barras.find(x=>x.id===el.closest('[data-id]').dataset.id); if(!b) return;
+  if(el.dataset.img!=null){ const im=b.imagens[+el.dataset.img]; if(im) copiarImagem(im.src); return; }
+  if(el.dataset.a==='edit') openB(b); else copiarBarra(b);
+});
+$('bempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openB(); else if(e.target.closest('[data-limpa]')){ bcat=''; renderB(); } });
+$('bqFiltro').onclick=()=>{ bcat=''; renderB(); $('bq').focus(); };
+$('bqAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ bcat=''; renderB(); $('bq').focus(); } });
+
 /* ---------- cabeçalho ---------- */
 // Números da seção em "pílulas", na linha acima da lista.
 function stats(id, carregando, itens){
@@ -528,8 +758,8 @@ function stats(id, carregando, itens){
 }
 
 /* ---------- navegação pela barra lateral ---------- */
-// A seção aberta fica no endereço (#videos ou #treinamentos), então recarregar a página mantém a aba.
-const SECOES={videos:{el:'secVideos', busca:'q', nome:'Vídeos'}, treinamentos:{el:'secTre', busca:'tq', nome:'Treinamentos'}};
+// A seção aberta fica no endereço (#videos, #treinamentos ou #barras), então recarregar a página mantém a aba.
+const SECOES={videos:{el:'secVideos', busca:'q', nome:'Vídeos'}, treinamentos:{el:'secTre', busca:'tq', nome:'Treinamentos'}, barras:{el:'secBar', busca:'bq', nome:'Barras'}};
 let secao='';
 function irPara(s){
   if(!SECOES[s]) s='videos';
@@ -556,10 +786,10 @@ $('qFiltro').onclick=()=>{ cat=''; render(); $('q').focus(); };
 $('qAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ cat=''; render(); $('q').focus(); } });
 
 /* ---------- inicialização ---------- */
-const LOCAL_MSG='Modo local: os vídeos e treinamentos ficam salvos só neste navegador.';
-const NUVEM_MSG='Salvo na nuvem: todo mundo com o link vê os mesmos vídeos e treinamentos.';
+const LOCAL_MSG='Modo local: os vídeos, treinamentos e barras ficam salvos só neste navegador.';
+const NUVEM_MSG='Salvo na nuvem: todo mundo com o link vê os mesmos vídeos, treinamentos e barras.';
 function readLocal(){ try{ const d=JSON.parse(localStorage.getItem('videoteca')||'{}'); return {links:Array.isArray(d.links)?d.links:[], tpl:d.tpl||'', tplT:d.tplT||'', donos:Array.isArray(d.donos)&&d.donos.length?d.donos:null}; }catch(e){ return {links:[],tpl:'',tplT:'',donos:null}; } }
-function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; tplT=d.tplT||DEF_TPL_T; if(d.donos) donos=d.donos; treinos=readLocalT(); tLoading=false; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); renderT(); }
+function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; tplT=d.tplT||DEF_TPL_T; if(d.donos) donos=d.donos; treinos=readLocalT(); tLoading=false; barras=readLocalB(); bLoading=false; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); renderT(); renderB(); }
 
 async function load(){
   const r=await fetch(API,{cache:'no-store'});
@@ -582,6 +812,16 @@ async function loadT(){
   refreshPickers();
   if(!document.querySelector('.modal.show')) renderT();
 }
+async function loadB(){
+  const r=await fetch(API_B,{cache:'no-store'});
+  const ct=r.headers.get('content-type')||'';
+  if(!r.ok||!ct.includes('json')) throw new Error('sem api');
+  const d=await r.json();
+  barras=(Array.isArray(d.barras)?d.barras:[]).filter(b=>b&&typeof b.titulo==='string').map(doServidor);
+  bLoading=false; bErro=false;
+  refreshPickers();
+  if(!document.querySelector('.modal.show')) renderB();
+}
 
 // Vídeos que ficaram salvos só neste navegador (antes do banco) podem ser enviados para a nuvem.
 function offerLocal(){
@@ -594,14 +834,15 @@ function offerLocal(){
   };
 }
 
-render(); renderT();
+render(); renderT(); renderB();
 (async()=>{
   $('mode').textContent='Carregando…';
   try{ await load(); }catch(e){ return useLocal(); }
   local=false; offerLocal();
   loadT().catch(()=>{ tLoading=false; tErro=true; renderT(); });
+  loadB().catch(()=>{ bLoading=false; bErro=true; renderB(); });
   // Atualiza as listas quando alguém mais altera: ao voltar para a aba e a cada 30 s com ela aberta.
-  const refresh=()=>{ if(!document.hidden){ load().catch(()=>{}); loadT().catch(()=>{}); } };
+  const refresh=()=>{ if(!document.hidden){ load().catch(()=>{}); loadT().catch(()=>{}); loadB().catch(()=>{}); } };
   document.addEventListener('visibilitychange',refresh);
   setInterval(refresh,30000);
 })();

@@ -211,7 +211,7 @@ mark { border-radius: 4px; padding: 0 2px; }
   color: #f87171; background: rgba(248, 113, 113, .12); border: 1px solid rgba(248, 113, 113, .25);
 }
 .confirma-ic .ic { width: 22px; height: 22px; margin: 0; }
-#fDelNome, #tDelNome { overflow-wrap: anywhere; }
+#fDelNome, #tDelNome, #bDelNome { overflow-wrap: anywhere; }
 @keyframes confirma-fundo { from { opacity: 0; } }
 @keyframes confirma-in { from { opacity: 0; transform: scale(.96); } }
 
@@ -224,6 +224,40 @@ mark { border-radius: 4px; padding: 0 2px; }
 }
 .tipo .ic { width: 18px; height: 18px; margin: 0; }
 .treino .detalhe { max-width: 60ch; }
+
+/* Barras: miniaturas das imagens (clique copia a imagem) */
+.barra .msg { -webkit-line-clamp: 3; }
+.barra-thumbs { display: flex; flex-wrap: wrap; gap: .5rem; }
+.barra-thumb {
+  position: relative; width: 72px; height: 72px; padding: 0; border-radius: 10px; overflow: hidden; cursor: copy;
+  border: 1px solid var(--bs-border-color); background: var(--bs-secondary-bg); transition: border-color .15s;
+}
+.barra-thumb:hover { border-color: #52525b; }
+.barra-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.barra-thumb-ic { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .15s; }
+.barra-thumb:hover .barra-thumb-ic, .barra-thumb:focus-visible .barra-thumb-ic { opacity: 1; }
+.barra-thumb-ic .ic { width: 20px; height: 20px; margin: 0; }
+
+/* Formulário do barra: área das imagens (escolher, arrastar ou colar) */
+.barra-drop {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .6rem; padding: .6rem;
+  border: 1px dashed var(--bs-border-color); border-radius: 12px; background: var(--bs-tertiary-bg); transition: border-color .15s, background-color .15s;
+}
+.barra-drop.arrastando { border-color: var(--acento); background: rgba(74, 222, 128, .06); }
+.barra-up { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; border: 1px solid var(--bs-border-color); background: var(--bs-secondary-bg); }
+.barra-up img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.barra-up-x {
+  position: absolute; top: .3rem; right: .3rem; width: 26px; height: 26px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; font-size: 1.1rem; line-height: 1; color: #fff; background: rgba(0, 0, 0, .7);
+}
+.barra-up-x:hover { background: #dc2626; }
+.barra-add {
+  aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+  border: 1px dashed #3f3f46; border-radius: 10px; background: transparent; color: var(--bs-secondary-color); font-size: .825rem;
+}
+.barra-add:hover { color: #fff; border-color: #52525b; background: var(--bs-secondary-bg); }
+.barra-add .ic { width: 20px; height: 20px; margin: 0; }
+.barra-add small { font-size: .72rem; opacity: .75; }
 
 /* Estado vazio */
 .vazio { border: 1px dashed var(--bs-border-color); }
@@ -247,5 +281,5 @@ mark { border-radius: 4px; padding: 0 2px; }
   .topo { position: static; }
   .topo-in { height: auto; flex-wrap: wrap; padding-block: 1rem; }
 }
-@media (max-width: 575.98px) { .video .url, .treino .detalhe { max-width: 100%; } .marca-txt { display: none; } .pagina { padding-inline: 1rem; } .topo-sub { display: none; } .topo-acoes { width: 100%; } .topo-acoes #bNew, .topo-acoes #tNew { flex: 1; justify-content: center; } }
-@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link { transition: none; } .stat.carregando { animation: none; } .picker-menu, .confirma, .confirma-card { animation: none; } }
+@media (max-width: 575.98px) { .video .url, .treino .detalhe { max-width: 100%; } .marca-txt { display: none; } .pagina { padding-inline: 1rem; } .topo-sub { display: none; } .topo-acoes { width: 100%; } .topo-acoes #bNew, .topo-acoes #tNew, .topo-acoes #bBarNew { flex: 1; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link { transition: none; } .stat.carregando { animation: none; } .picker-menu, .confirma, .confirma-card { animation: none; } .barra-thumb, .barra-thumb-ic, .barra-drop { transition: none; } }
