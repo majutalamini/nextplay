@@ -259,15 +259,14 @@
     <form class="modal-content" id="fBar" novalidate>
       <div class="modal-header"><h2 class="modal-title h5" id="mBarT">Novo barra</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-body d-flex flex-column gap-3">
-        <div><label class="form-label" for="bT">Título do barra</label><input class="form-control" id="bT" required maxlength="160" placeholder="Como emitir a segunda via do boleto"></div>
+        <div><label class="form-label" for="bT">Título do barra</label><input class="form-control" id="bT" required maxlength="160" placeholder="Título financeiro - Como deixá-lo em aberto"></div>
         <div><label class="form-label" for="bCBtn">Categoria</label><input type="hidden" id="bC"></div>
         <div><div class="d-flex align-items-end justify-content-between gap-2 mb-2"><label class="form-label mb-0" for="bX">Texto</label>
             <div class="btn-group btn-group-sm" role="group" aria-label="Formatação">
               <button type="button" class="btn btn-outline-secondary fw-bold px-3" data-fmt="*" data-alvo="bX" title="Negrito (Ctrl+B)" aria-label="Negrito">B</button>
               <button type="button" class="btn btn-outline-secondary fst-italic px-3" data-fmt="_" data-alvo="bX" title="Itálico (Ctrl+I)" aria-label="Itálico">I</button>
             </div></div>
-          <textarea class="form-control" id="bX" rows="6" maxlength="5000" placeholder="Olá! Para emitir a segunda via…"></textarea>
-          <div class="form-text"><code>*negrito*</code> e <code>_itálico_</code>, como no WhatsApp; as quebras de linha são mantidas.</div></div>
+          <textarea class="form-control" id="bX" rows="6" maxlength="5000" placeholder="Para deixar um título financeiro em aberto..."></textarea>
         <div><div class="form-label">Imagens <span class="text-body-secondary fw-normal">(opcional)</span></div>
           <div class="barra-drop" id="bImgs"></div>
           <input type="file" id="bFile" accept="image/*" multiple hidden>
