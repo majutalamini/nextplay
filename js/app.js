@@ -525,6 +525,7 @@ $('tqAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){
 // "Copiar barra" leva o texto e as imagens juntos; clicar numa miniatura copia só aquela imagem.
 const API_B='/api/barras', LS_B='nextplay-barras';
 const MAX_IMGS=10, MAX_LADO=1920, MAX_IMG=1000000, MAX_ENVIO=3500000;  // tamanhos em caracteres da data URL
+const ICON_VER='<svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const ICON_IMG='<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
 
 let barras=[], bShown=[], bcat='', editB=null, bLoading=true, bErro=false, bImgs=[];
@@ -633,6 +634,7 @@ function renderB(){
           </div>
           <div class="col-lg-auto d-flex flex-wrap gap-2">
             <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar barra</button>
+            <button class="btn btn-outline-light" data-a="ver" aria-label="Visualizar ${esc(b.titulo)}">${ICON_VER}Visualizar</button>
             <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(b.titulo)}">${ICON_EDIT}Editar</button>
           </div>
         </div>
@@ -744,8 +746,32 @@ $('blist').addEventListener('click',e=>{
   const el=e.target.closest('button[data-a],button[data-img]'); if(!el) return;
   const b=barras.find(x=>x.id===el.closest('[data-id]').dataset.id); if(!b) return;
   if(el.dataset.img!=null){ const im=b.imagens[+el.dataset.img]; if(im) copiarImagem(im.src); return; }
-  if(el.dataset.a==='edit') openB(b); else copiarBarra(b);
+  if(el.dataset.a==='edit') openB(b); else if(el.dataset.a==='ver') verB(b); else copiarBarra(b);
 });
+
+/* visualizar o barra completo: texto inteiro e imagens em tamanho grande */
+let verBarra=null;
+function verB(b){
+  verBarra=b;
+  $('mBarVT').textContent=b.titulo;
+  $('bVCat').textContent=b.categoria||'Sem categoria';
+  $('bVTexto').innerHTML=b.texto?fmt(esc(b.texto)):'';
+  const n=b.imagens.length;
+  $('bVImgs').innerHTML=b.imagens.map((im,k)=>`<button type="button" class="barra-ver-img" data-img="${k}" title="Copiar esta imagem" aria-label="Copiar imagem ${k+1} de ${n}"><img src="${esc(im.src)}" alt="Imagem ${k+1} de ${n}"><span class="barra-ver-img-ic" aria-hidden="true">${ICON_COPY}Copiar imagem</span></button>`).join('');
+  modal('mBarV')?.show();
+}
+$('bVImgs').addEventListener('click',e=>{
+  const el=e.target.closest('[data-img]'); if(!el||!verBarra) return;
+  const im=verBarra.imagens[+el.dataset.img]; if(im) copiarImagem(im.src);
+});
+$('bVCopy').onclick=()=>{ if(verBarra) copiarBarra(verBarra); };
+// Editar: fecha a visualização e só então abre o formulário, para não empilhar duas janelas.
+$('bVEdit').onclick=()=>{
+  const b=verBarra; if(!b) return;
+  $('mBarV').addEventListener('hidden.bs.modal',()=>openB(b),{once:true});
+  modal('mBarV')?.hide();
+};
+$('mBarV').addEventListener('hidden.bs.modal',()=>{ $('bVImgs').innerHTML=''; });
 $('bempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openB(); else if(e.target.closest('[data-limpa]')){ bcat=''; renderB(); } });
 $('bqFiltro').onclick=()=>{ bcat=''; renderB(); $('bq').focus(); };
 $('bqAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ bcat=''; renderB(); $('bq').focus(); } });

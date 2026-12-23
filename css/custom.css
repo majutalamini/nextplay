@@ -259,6 +259,23 @@ mark { border-radius: 4px; padding: 0 2px; }
 .barra-add .ic { width: 20px; height: 20px; margin: 0; }
 .barra-add small { font-size: .72rem; opacity: .75; }
 
+/* Visualizar barra: texto completo e imagens em tamanho grande (clique na imagem copia) */
+.barra-ver-titulo { overflow-wrap: anywhere; }
+.barra-ver-texto { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+.barra-ver-texto:empty { display: none; }
+.barra-ver-img {
+  position: relative; display: block; width: 100%; padding: 0; border-radius: 12px; overflow: hidden; cursor: copy;
+  border: 1px solid var(--bs-border-color); background: var(--bs-secondary-bg); transition: border-color .15s;
+}
+.barra-ver-img:hover { border-color: #52525b; }
+.barra-ver-img img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.barra-ver-img-ic {
+  position: absolute; top: .5rem; right: .5rem; display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .6rem;
+  border-radius: 999px; font-size: .8rem; color: #fff; background: rgba(0, 0, 0, .7); opacity: 0; transition: opacity .15s;
+}
+.barra-ver-img:hover .barra-ver-img-ic, .barra-ver-img:focus-visible .barra-ver-img-ic { opacity: 1; }
+.barra-ver-img-ic .ic { width: 14px; height: 14px; margin: 0; }
+
 /* Estado vazio */
 .vazio { border: 1px dashed var(--bs-border-color); }
 
@@ -282,4 +299,4 @@ mark { border-radius: 4px; padding: 0 2px; }
   .topo-in { height: auto; flex-wrap: wrap; padding-block: 1rem; }
 }
 @media (max-width: 575.98px) { .video .url, .treino .detalhe { max-width: 100%; } .marca-txt { display: none; } .pagina { padding-inline: 1rem; } .topo-sub { display: none; } .topo-acoes { width: 100%; } .topo-acoes #bNew, .topo-acoes #tNew, .topo-acoes #bBarNew { flex: 1; justify-content: center; } }
-@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link { transition: none; } .stat.carregando { animation: none; } .picker-menu, .confirma, .confirma-card { animation: none; } .barra-thumb, .barra-thumb-ic, .barra-drop { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .video, .busca .input-group, .lateral-link { transition: none; } .stat.carregando { animation: none; } .picker-menu, .confirma, .confirma-card { animation: none; } .barra-thumb, .barra-thumb-ic, .barra-drop, .barra-ver-img, .barra-ver-img-ic { transition: none; } }
