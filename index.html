@@ -5,218 +5,136 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NextPlay</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!-- Aplica o tema salvo antes de desenhar a página, para não piscar -->
+<script>try{var t=localStorage.getItem('nextplay-tema');if(t==='light'||t==='dark')document.documentElement.dataset.bsTheme=t;}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!-- Bootstrap 5.3.3 com o tema verde/escuro (fonte em scss/tema.scss) -->
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Bootstrap 5.3.3 com o tema verde (fonte em scss/tema.scss) -->
 <link href="css/bootstrap-tema.min.css" rel="stylesheet">
-<!-- Ajustes visuais que o Bootstrap não cobre, carregados depois dele -->
+<!-- Layout da biblioteca (barra lateral, lista e painel do item), carregado depois do Bootstrap -->
 <link href="css/custom.css" rel="stylesheet">
 </head>
 <body>
 
-<div class="app">
+<div class="np">
 
-<!-- Barra lateral: navegação entre as seções (vira barra no topo em telas pequenas) -->
-<aside class="lateral">
-  <a class="marca" href="#videos">
-    <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span>
-    <span class="marca-txt fw-bold">NextPlay</span>
-  </a>
-  <nav class="lateral-nav" aria-label="Seções">
-    <a class="lateral-link" href="#videos" data-sec="videos">
-      <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
-      <span>Vídeos</span><span class="lateral-qtd" id="nVid"></span></a>
-    <a class="lateral-link" href="#treinamentos" data-sec="treinamentos">
-      <svg class="ic" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg>
-      <span>Treinamentos</span><span class="lateral-qtd" id="nTre"></span></a>
-    <a class="lateral-link" href="#barras" data-sec="barras">
-      <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m14 8-4 8"/></svg>
-      <span>Barras</span><span class="lateral-qtd" id="nBar"></span></a>
-  </nav>
+<!-- Coluna 1: seções, categorias da seção aberta e atalhos -->
+<aside class="side" id="side" aria-label="Navegação">
+  <div class="marca">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="var(--go)"/><path d="M11 8.5v11l9-5.5z" fill="var(--ongo)"/></svg>
+    <span class="marca-txt">NextPlay</span>
+    <button type="button" class="btn btn-outline-light mob" id="bSideX">Fechar</button>
+  </div>
+  <nav class="secs" id="secs" aria-label="Seções"></nav>
+  <div class="cats-box">
+    <h2 class="cats-h">Categorias</h2>
+    <div class="cats" id="cats"></div>
+  </div>
+  <div class="side-pe">
+    <button type="button" class="nav nav-rev" id="bRev" hidden><span class="nav-txt">Para revisar</span><span class="nav-n" id="nRev"></span></button>
+    <button type="button" class="nav" id="bCfg"><span class="nav-txt">Mensagem padrão</span></button>
+    <button type="button" class="nav" id="bTema"><span class="nav-txt" id="tTema">Usar tema claro</span></button>
+    <p class="modo" id="mode"></p>
+  </div>
 </aside>
 
-<main class="conteudo">
-
-<!-- Seção: vídeos -->
-<section id="secVideos" aria-labelledby="hVid">
-  <header class="topo">
-    <div class="pagina topo-in">
-      <div class="topo-titulo">
-        <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span>
-        <div class="min-w-0">
-          <h1 class="topo-h1" id="hVid">Vídeos</h1>
-          <p class="topo-sub">Encontre o vídeo certo e copie a mensagem pronta para o cliente.</p>
-        </div>
-      </div>
-      <div class="topo-acoes">
-        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mCfg" title="Mensagem padrão" aria-label="Mensagem padrão">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="d-none d-md-inline">Mensagem padrão</span></button>
-        <button class="btn btn-success fw-semibold" id="bNew">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo vídeo</button>
-      </div>
+<!-- Coluna 2: busca e lista -->
+<main class="main">
+  <header class="cab">
+    <div class="cab-linha">
+      <button type="button" class="btn btn-outline-light mob" id="bSide">Menu</button>
+      <h1 class="cab-h1" id="titulo">Vídeos</h1>
+      <button type="button" class="btn btn-outline-light" id="bNovo"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="tNovo">Novo vídeo</span></button>
+    </div>
+    <div class="busca">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" class="form-control" autocomplete="off" placeholder="O que o cliente precisa?" aria-label="Buscar em toda a biblioteca">
+    </div>
+    <div class="filtros">
+      <span class="contagem" id="count" aria-live="polite"></span>
+      <button type="button" class="btn btn-outline-light chip" id="chip" hidden></button>
+      <span id="outros" class="outros"></span>
+      <span class="espaco"></span>
+      <select id="dono" class="form-select form-select-sm" aria-label="Filtrar por dono"></select>
+      <select id="sort" class="form-select form-select-sm" aria-label="Ordenar">
+        <option value="rel">Mais recentes</option><option value="az">A a Z</option><option value="used">Copiados por último</option>
+      </select>
     </div>
   </header>
-
-  <div class="pagina py-4 py-md-5">
-    <section class="busca mx-auto mb-4">
-      <div class="input-group input-group-lg">
-        <span class="input-group-text"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-        <button type="button" class="filtro-tag" id="qFiltro" hidden></button>
-        <input id="q" type="search" class="form-control" placeholder="O que o cliente precisa? Ex.: cancelar titulo, contrato, pix…" autocomplete="off" aria-label="Buscar vídeos">
-      </div>
-      <div class="filtro-aviso" id="qAviso" hidden></div>
-    </section>
-
-    <div class="d-flex gap-2 chips pb-2 mb-3" id="cats" role="toolbar" aria-label="Categorias"></div>
-
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <div class="d-flex flex-wrap align-items-center gap-2"><div class="topo-stats" id="count" aria-live="polite"></div><span class="small text-body-secondary" id="info"></span></div>
-      <div class="d-flex align-items-center gap-2">
-        <label for="sort" class="small text-body-secondary mb-0">Ordenar</label>
-        <select id="sort" class="form-select form-select-sm w-auto">
-          <option value="rel">Relevância</option><option value="new">Mais recentes</option>
-          <option value="az">A–Z</option><option value="used">Copiados por último</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="d-flex flex-column gap-2" id="list"></div>
-    <div id="empty"></div>
-  </div>
-</section>
-
-<!-- Seção: treinamentos -->
-<section id="secTre" aria-labelledby="hTre" hidden>
-  <header class="topo">
-    <div class="pagina topo-in">
-      <div class="topo-titulo">
-        <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg></span>
-        <div class="min-w-0">
-          <h1 class="topo-h1" id="hTre">Treinamentos</h1>
-          <p class="topo-sub">Encontre o treinamento certo e copie a mensagem pronta para o cliente.</p>
-        </div>
-      </div>
-      <div class="topo-acoes">
-        <button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#mCfg" data-tipo="treino" title="Mensagem padrão" aria-label="Mensagem padrão">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="d-none d-md-inline">Mensagem padrão</span></button>
-        <button class="btn btn-success fw-semibold" id="tNew">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo treinamento</button>
-      </div>
-    </div>
-  </header>
-
-  <div class="pagina py-4 py-md-5">
-    <section class="busca mx-auto mb-4">
-      <div class="input-group input-group-lg">
-        <span class="input-group-text"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-        <button type="button" class="filtro-tag" id="tqFiltro" hidden></button>
-        <input id="tq" type="search" class="form-control" placeholder="Buscar treinamento por título, descrição ou categoria…" autocomplete="off" aria-label="Buscar treinamentos">
-      </div>
-      <div class="filtro-aviso" id="tqAviso" hidden></div>
-    </section>
-
-    <div class="d-flex gap-2 chips pb-2 mb-3" id="tcats" role="toolbar" aria-label="Categorias de treinamento"></div>
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><div class="topo-stats" id="tcount" aria-live="polite"></div><span class="small text-body-secondary" id="tinfo"></span></div>
-
-    <div class="d-flex flex-column gap-2" id="tlist"></div>
-    <div id="tempty"></div>
-  </div>
-</section>
-
-<!-- Seção: barras (respostas prontas com texto e imagens) -->
-<section id="secBar" aria-labelledby="hBar" hidden>
-  <header class="topo">
-    <div class="pagina topo-in">
-      <div class="topo-titulo">
-        <span class="topo-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m14 8-4 8"/></svg></span>
-        <div class="min-w-0">
-          <h1 class="topo-h1" id="hBar">Barras</h1>
-          <p class="topo-sub">Respostas prontas com texto e imagens: copie e cole para o cliente.</p>
-        </div>
-      </div>
-      <div class="topo-acoes">
-        <button class="btn btn-success fw-semibold" id="bBarNew">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo barra</button>
-      </div>
-    </div>
-  </header>
-
-  <div class="pagina py-4 py-md-5">
-    <section class="busca mx-auto mb-4">
-      <div class="input-group input-group-lg">
-        <span class="input-group-text"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-        <button type="button" class="filtro-tag" id="bqFiltro" hidden></button>
-        <input id="bq" type="search" class="form-control" placeholder="Buscar barra por título, texto ou categoria…" autocomplete="off" aria-label="Buscar barras">
-      </div>
-      <div class="filtro-aviso" id="bqAviso" hidden></div>
-    </section>
-
-    <div class="d-flex gap-2 chips pb-2 mb-3" id="bcats" role="toolbar" aria-label="Categorias de barras"></div>
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><div class="topo-stats" id="bcount" aria-live="polite"></div><span class="small text-body-secondary" id="binfo"></span></div>
-
-    <div class="d-flex flex-column gap-2" id="blist"></div>
-    <div id="bempty"></div>
-  </div>
-</section>
-
-<p class="pagina small text-body-secondary pb-4 mb-0" id="mode"></p>
+  <div class="lista" id="list"></div>
+  <p class="atalhos desk">Na busca: setas escolhem, Enter copia, Esc limpa. Aperte <kbd>/</kbd> para buscar.</p>
+  <nav class="secs-mob mob" id="secsMob" aria-label="Seções"></nav>
 </main>
+
+<!-- Coluna 3: o item escolhido, com a mensagem que o cliente vai receber -->
+<section class="det" id="det" aria-label="Item selecionado"></section>
+
 </div>
 
 <!-- Modal: novo / editar vídeo -->
 <!-- data-bs-backdrop="static": clicar fora não fecha, para não perder o que foi digitado -->
 <div class="modal fade" id="mLink" tabindex="-1" aria-labelledby="mLinkT" aria-hidden="true" data-bs-backdrop="static">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
     <form class="modal-content" id="fLink" novalidate>
       <div class="modal-header"><h2 class="modal-title h5" id="mLinkT">Novo vídeo</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-body d-flex flex-column gap-3">
-        <div><label class="form-label" for="fT">Título do vídeo</label><input class="form-control" id="fT" required maxlength="160" placeholder="Cancelar um título financeiro"></div>
-        <div><label class="form-label" for="fU">Link</label><input class="form-control" id="fU" type="url" required placeholder="https://youtu.be/…"></div>
-        <div><label class="form-label" for="fDBtn">De quem é o vídeo</label><input type="hidden" id="fD"></div>
-        <div><label class="form-label" for="fCBtn">Categoria</label><input type="hidden" id="fC"></div>
-        <div><label class="form-label" for="fK">Palavras-chave <span class="text-body-secondary fw-normal">(opcional)</span></label><input class="form-control" id="fK" maxlength="200" placeholder="estorno, boleto, inadimplência"><div class="form-text">Separadas por vírgula. Ajudam a busca a encontrar o vídeo.</div></div>
-        <div><label class="form-label" for="fM">Mensagem própria <span class="text-body-secondary fw-normal">(opcional)</span></label><textarea class="form-control" id="fM" rows="3" maxlength="1000"></textarea><div class="form-text">Em branco, usa a mensagem padrão. <code>*negrito*</code> e <code>_itálico_</code> (Ctrl+B / Ctrl+I).</div></div>
-        <div><div class="small text-body-secondary mb-1">Prévia do que será copiado</div><div class="prev rounded-3 p-3" id="fP"></div></div>
-        <div class="alert alert-danger py-2 mb-0 d-none" id="fE"></div>
+      <div class="modal-body">
+        <div class="form2">
+          <div class="d-flex flex-column gap-3">
+            <div><label class="form-label" for="fU">Link</label><input class="form-control" id="fU" type="url" inputmode="url" required placeholder="Cole o link do vídeo" aria-describedby="fUH"><div class="dica" id="fUH"></div></div>
+            <div><label class="form-label" for="fT">Título</label><input class="form-control" id="fT" required maxlength="160" placeholder="Como cancelar um título financeiro"></div>
+            <div class="row g-3">
+              <div class="col-sm-6"><label class="form-label" for="fCBtn">Categoria</label><input type="hidden" id="fC"></div>
+              <div class="col-sm-6"><label class="form-label" for="fDBtn">Dono</label><input type="hidden" id="fD"></div>
+            </div>
+            <div><label class="form-label" for="fK">Palavras-chave <span class="opc">(opcional)</span></label><input class="form-control" id="fK" maxlength="200" placeholder="estorno, boleto, inadimplência"><div class="form-text">Separadas por vírgula. Ajudam a busca a encontrar o vídeo.</div></div>
+            <div><label class="form-label" for="fM">Mensagem própria <span class="opc">(opcional)</span></label><textarea class="form-control" id="fM" rows="4" maxlength="1000" placeholder="Em branco, usa a mensagem padrão"></textarea><div class="form-text"><code>*negrito*</code> e <code>_itálico_</code> (Ctrl+B / Ctrl+I).</div></div>
+            <div class="alert alert-warning py-2 mb-0 d-none" id="fE" role="alert"></div>
+          </div>
+          <div class="prev-col"><h3 class="det-h">O cliente vai receber</h3><div class="bolha" id="fP"></div></div>
+        </div>
       </div>
-      <div class="modal-footer justify-content-between">
-        <button type="button" class="btn btn-outline-danger d-none" id="fDel">Excluir</button>
-        <div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit">Salvar</button></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link link-danger d-none me-auto" id="fDel">Excluir</button>
+        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success" type="submit">Salvar</button>
       </div>
     </form>
   </div>
   <!-- Confirmação de exclusão: fica fora do .modal-dialog para aparecer no centro da tela, sem rolar -->
   <div class="confirma d-none" id="fDelBox" role="alertdialog" aria-modal="true" aria-labelledby="fDelT" aria-describedby="fDelD">
     <div class="confirma-card">
-      <div class="confirma-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></div>
-      <h3 class="h5 fw-bold mb-2" id="fDelT">Excluir este vídeo?</h3>
+      <h3 class="h5 fw-semibold mb-2" id="fDelT">Excluir este vídeo?</h3>
       <p class="text-body-secondary mb-4" id="fDelD"><strong class="text-body" id="fDelNome"></strong> será removido da biblioteca. Isso não pode ser desfeito.</p>
-      <div class="d-flex gap-2 justify-content-center">
-        <button type="button" class="btn btn-outline-light flex-fill" id="fDelNo">Cancelar</button>
-        <button type="button" class="btn btn-danger fw-semibold flex-fill" id="fDelOk">Sim, excluir</button>
-      </div>
+      <div class="d-flex gap-2"><button type="button" class="btn btn-outline-light flex-fill" id="fDelNo">Cancelar</button><button type="button" class="btn btn-danger flex-fill" id="fDelOk">Sim, excluir</button></div>
     </div>
   </div>
 </div>
 
-<!-- Modal: mensagem padrão -->
+<!-- Modal: mensagem padrão (dos vídeos ou dos treinamentos, conforme a seção aberta) -->
 <div class="modal fade" id="mCfg" tabindex="-1" aria-labelledby="mCfgT" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
     <form class="modal-content" id="fCfg">
       <div class="modal-header"><h2 class="modal-title h5" id="mCfgT">Mensagem padrão dos vídeos</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-body d-flex flex-column gap-3">
-        <div><div class="d-flex align-items-end justify-content-between gap-2 mb-2"><label class="form-label mb-0" for="cT">Texto copiado junto com o link</label>
-            <div class="btn-group btn-group-sm" role="group" aria-label="Formatação">
-              <button type="button" class="btn btn-outline-secondary fw-bold px-3" data-fmt="*" data-alvo="cT" title="Negrito (Ctrl+B)" aria-label="Negrito">B</button>
-              <button type="button" class="btn btn-outline-secondary fst-italic px-3" data-fmt="_" data-alvo="cT" title="Itálico (Ctrl+I)" aria-label="Itálico">I</button>
-            </div></div>
-          <textarea class="form-control" id="cT" rows="5" maxlength="1000"></textarea>
-          <div class="form-text">Use <code>{titulo}</code>, <code>{link}</code> e <code>{categoria}</code>. <code>{titulo}</code> entra com a 1ª letra minúscula; <code>{Titulo}</code> mantém como foi escrito. <code>*negrito*</code> e <code>_itálico_</code>, como no WhatsApp; as quebras de linha são mantidas.</div></div>
-        <div><div class="small text-body-secondary mb-1">Exemplo</div><div class="prev rounded-3 p-3" id="cP"></div></div>
+      <div class="modal-body">
+        <div class="form2 form2-meio">
+          <div>
+            <label class="form-label" for="cT">Texto que acompanha o link</label>
+            <textarea class="form-control" id="cT" rows="9" maxlength="1000"></textarea>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button type="button" class="btn btn-sm btn-outline-light" data-var="titulo">+ Título</button>
+              <button type="button" class="btn btn-sm btn-outline-light" data-var="link">+ Link</button>
+              <button type="button" class="btn btn-sm btn-outline-light" data-var="categoria">+ Categoria</button>
+              <span class="flex-fill"></span>
+              <button type="button" class="btn btn-sm btn-outline-light fw-bold px-3" data-fmt="*" data-alvo="cT" title="Negrito (Ctrl+B)" aria-label="Negrito">B</button>
+              <button type="button" class="btn btn-sm btn-outline-light fst-italic px-3" data-fmt="_" data-alvo="cT" title="Itálico (Ctrl+I)" aria-label="Itálico">I</button>
+            </div>
+            <div class="form-text"><code>{titulo}</code> entra com a 1ª letra minúscula; <code>{Titulo}</code> mantém como foi escrito. <code>*negrito*</code> e <code>_itálico_</code>, como no WhatsApp.</div>
+          </div>
+          <div class="prev-col"><h3 class="det-h">Como fica para o cliente</h3><div class="bolha" id="cP"></div></div>
+        </div>
       </div>
-      <div class="modal-footer justify-content-between">
-        <button type="button" class="btn btn-link text-body-secondary" id="cR">Restaurar padrão</button>
-        <div class="d-flex gap-2"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit">Salvar</button></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link text-body-secondary me-auto" id="cR">Restaurar padrão</button>
+        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success" type="submit">Salvar</button>
       </div>
     </form>
   </div>
@@ -224,101 +142,80 @@
 
 <!-- Modal: novo / editar treinamento -->
 <div class="modal fade" id="mTre" tabindex="-1" aria-labelledby="mTreT" aria-hidden="true" data-bs-backdrop="static">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
     <form class="modal-content" id="fTre" novalidate>
       <div class="modal-header"><h2 class="modal-title h5" id="mTreT">Novo treinamento</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-body d-flex flex-column gap-3">
-        <div><label class="form-label" for="tT">Título do treinamento</label><input class="form-control" id="tT" required maxlength="160" placeholder="Treinamento de cobrança recorrente"></div>
-        <div><label class="form-label" for="tU">Link</label><input class="form-control" id="tU" type="url" required maxlength="2000" placeholder="https://…"><div class="form-text">Gravação, pasta no Drive, Loom, YouTube ou página do treinamento.</div></div>
-        <div><label class="form-label" for="tCBtn">Categoria</label><input type="hidden" id="tC"></div>
-        <div><label class="form-label" for="tD">Descrição <span class="text-body-secondary fw-normal">(opcional)</span></label><textarea class="form-control" id="tD" rows="3" maxlength="1000" placeholder="O que o treinamento cobre e para quem é."></textarea></div>
-        <div class="alert alert-danger py-2 mb-0 d-none" id="tE"></div>
+      <div class="modal-body">
+        <div class="form2">
+          <div class="d-flex flex-column gap-3">
+            <div><label class="form-label" for="tU">Link</label><input class="form-control" id="tU" type="url" inputmode="url" required maxlength="2000" placeholder="Gravação, pasta no Drive, Loom, YouTube…" aria-describedby="tUH"><div class="dica" id="tUH"></div></div>
+            <div><label class="form-label" for="tT">Título</label><input class="form-control" id="tT" required maxlength="160" placeholder="Treinamento de cobrança recorrente"></div>
+            <div><label class="form-label" for="tCBtn">Categoria</label><input type="hidden" id="tC"></div>
+            <div><label class="form-label" for="tD">Descrição <span class="opc">(opcional)</span></label><textarea class="form-control" id="tD" rows="3" maxlength="1000" placeholder="O que o treinamento cobre e para quem é."></textarea></div>
+            <div class="alert alert-warning py-2 mb-0 d-none" id="tE" role="alert"></div>
+          </div>
+          <div class="prev-col"><h3 class="det-h">O cliente vai receber</h3><div class="bolha" id="tP"></div></div>
+        </div>
       </div>
-      <div class="modal-footer justify-content-between">
-        <button type="button" class="btn btn-outline-danger d-none" id="tDel">Excluir</button>
-        <div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit">Salvar</button></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link link-danger d-none me-auto" id="tDel">Excluir</button>
+        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success" type="submit">Salvar</button>
       </div>
     </form>
   </div>
   <div class="confirma d-none" id="tDelBox" role="alertdialog" aria-modal="true" aria-labelledby="tDelT" aria-describedby="tDelD">
     <div class="confirma-card">
-      <div class="confirma-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></div>
-      <h3 class="h5 fw-bold mb-2" id="tDelT">Excluir este treinamento?</h3>
+      <h3 class="h5 fw-semibold mb-2" id="tDelT">Excluir este treinamento?</h3>
       <p class="text-body-secondary mb-4" id="tDelD"><strong class="text-body" id="tDelNome"></strong> será removido da biblioteca. Isso não pode ser desfeito.</p>
-      <div class="d-flex gap-2 justify-content-center">
-        <button type="button" class="btn btn-outline-light flex-fill" id="tDelNo">Cancelar</button>
-        <button type="button" class="btn btn-danger fw-semibold flex-fill" id="tDelOk">Sim, excluir</button>
-      </div>
+      <div class="d-flex gap-2"><button type="button" class="btn btn-outline-light flex-fill" id="tDelNo">Cancelar</button><button type="button" class="btn btn-danger flex-fill" id="tDelOk">Sim, excluir</button></div>
     </div>
   </div>
 </div>
 
-<!-- Modal: novo / editar barra -->
+<!-- Modal: nova / editar barra -->
 <div class="modal fade" id="mBar" tabindex="-1" aria-labelledby="mBarT" aria-hidden="true" data-bs-backdrop="static">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
     <form class="modal-content" id="fBar" novalidate>
-      <div class="modal-header"><h2 class="modal-title h5" id="mBarT">Novo barra</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-body d-flex flex-column gap-3">
-        <div><label class="form-label" for="bT">Título do barra</label><input class="form-control" id="bT" required maxlength="160" placeholder="Título financeiro - Como deixá-lo em aberto"></div>
-        <div><label class="form-label" for="bCBtn">Categoria</label><input type="hidden" id="bC"></div>
-        <div><div class="d-flex align-items-end justify-content-between gap-2 mb-2"><label class="form-label mb-0" for="bX">Texto</label>
-            <div class="btn-group btn-group-sm" role="group" aria-label="Formatação">
-              <button type="button" class="btn btn-outline-secondary fw-bold px-3" data-fmt="*" data-alvo="bX" title="Negrito (Ctrl+B)" aria-label="Negrito">B</button>
-              <button type="button" class="btn btn-outline-secondary fst-italic px-3" data-fmt="_" data-alvo="bX" title="Itálico (Ctrl+I)" aria-label="Itálico">I</button>
-            </div></div>
-          <textarea class="form-control" id="bX" rows="6" maxlength="5000" placeholder="Para deixar um título financeiro em aberto..."></textarea></div>
-        <div><div class="form-label">Imagens <span class="text-body-secondary fw-normal">(opcional)</span></div>
-          <div class="barra-drop" id="bImgs"></div>
-          <input type="file" id="bFile" accept="image/*" multiple hidden>
-          <div class="form-text">Escolha do computador, arraste para cá ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd>. Até 10 imagens.</div></div>
-        <div class="alert alert-danger py-2 mb-0 d-none" id="bE"></div>
+      <div class="modal-header"><h2 class="modal-title h5" id="mBarT">Nova barra</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <div class="form2">
+          <div class="d-flex flex-column gap-3">
+            <div><label class="form-label" for="bT">Título</label><input class="form-control" id="bT" required maxlength="160" placeholder="Título financeiro, como deixá-lo em aberto"></div>
+            <div><label class="form-label" for="bCBtn">Categoria</label><input type="hidden" id="bC"></div>
+            <div><div class="d-flex align-items-end justify-content-between gap-2 mb-2"><label class="form-label mb-0" for="bX">Texto da barra</label>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Formatação">
+                  <button type="button" class="btn btn-outline-light fw-bold px-3" data-fmt="*" data-alvo="bX" title="Negrito (Ctrl+B)" aria-label="Negrito">B</button>
+                  <button type="button" class="btn btn-outline-light fst-italic px-3" data-fmt="_" data-alvo="bX" title="Itálico (Ctrl+I)" aria-label="Itálico">I</button>
+                </div></div>
+              <textarea class="form-control" id="bX" rows="7" maxlength="5000" placeholder="Escreva a resposta pronta"></textarea></div>
+            <div><div class="form-label">Imagens <span class="opc">(opcional)</span></div>
+              <div class="barra-drop" id="bImgs"></div>
+              <input type="file" id="bFile" accept="image/*" multiple hidden>
+              <div class="form-text">Escolha do computador, arraste para cá ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd>. Até 10 imagens.</div></div>
+            <div class="alert alert-warning py-2 mb-0 d-none" id="bE" role="alert"></div>
+          </div>
+          <div class="prev-col"><h3 class="det-h">O cliente vai receber</h3><div class="bolha" id="bP"></div></div>
+        </div>
       </div>
-      <div class="modal-footer justify-content-between">
-        <button type="button" class="btn btn-outline-danger d-none" id="bDel">Excluir</button>
-        <div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success fw-semibold" type="submit" id="bSave">Salvar</button></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link link-danger d-none me-auto" id="bDel">Excluir</button>
+        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success" type="submit" id="bSave">Salvar</button>
       </div>
     </form>
   </div>
   <div class="confirma d-none" id="bDelBox" role="alertdialog" aria-modal="true" aria-labelledby="bDelT" aria-describedby="bDelD">
     <div class="confirma-card">
-      <div class="confirma-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></div>
-      <h3 class="h5 fw-bold mb-2" id="bDelT">Excluir este barra?</h3>
-      <p class="text-body-secondary mb-4" id="bDelD"><strong class="text-body" id="bDelNome"></strong> será removido, junto com as imagens. Isso não pode ser desfeito.</p>
-      <div class="d-flex gap-2 justify-content-center">
-        <button type="button" class="btn btn-outline-light flex-fill" id="bDelNo">Cancelar</button>
-        <button type="button" class="btn btn-danger fw-semibold flex-fill" id="bDelOk">Sim, excluir</button>
-      </div>
+      <h3 class="h5 fw-semibold mb-2" id="bDelT">Excluir esta barra?</h3>
+      <p class="text-body-secondary mb-4" id="bDelD"><strong class="text-body" id="bDelNome"></strong> será removida, junto com as imagens. Isso não pode ser desfeito.</p>
+      <div class="d-flex gap-2"><button type="button" class="btn btn-outline-light flex-fill" id="bDelNo">Cancelar</button><button type="button" class="btn btn-danger flex-fill" id="bDelOk">Sim, excluir</button></div>
     </div>
   </div>
 </div>
 
-<!-- Modal: visualizar o barra completo (texto inteiro e imagens em tamanho grande) -->
-<div class="modal fade" id="mBarV" tabindex="-1" aria-labelledby="mBarVT" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
-    <div class="modal-content">
-      <div class="modal-header align-items-start">
-        <div class="min-w-0">
-          <span class="badge rounded-pill text-bg-success mb-2" id="bVCat"></span>
-          <h2 class="modal-title h5 barra-ver-titulo" id="mBarVT"></h2>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-      </div>
-      <div class="modal-body d-flex flex-column gap-3">
-        <div class="barra-ver-texto" id="bVTexto"></div>
-        <div class="d-flex flex-column gap-3" id="bVImgs"></div>
-      </div>
-      <div class="modal-footer justify-content-between">
-        <button type="button" class="btn btn-link text-body-secondary" id="bVEdit">Editar</button>
-        <div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Fechar</button><button type="button" class="btn btn-success fw-semibold" id="bVCopy">Copiar barra</button></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Toast de confirmação -->
+<!-- Aviso rápido no rodapé -->
 <div class="toast-container aviso p-3">
-  <div class="toast align-items-center text-bg-success border-0" id="toast" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="2200">
-    <div class="d-flex"><div class="toast-body fw-semibold" id="toastMsg"></div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Fechar"></button></div>
+  <div class="toast border-0" id="toast" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="2200">
+    <div class="toast-body" id="toastMsg"></div>
   </div>
 </div>
 

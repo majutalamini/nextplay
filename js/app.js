@@ -1,6 +1,7 @@
-// Biblioteca: vídeos (busca, categorias, cadastro e cópia com mensagem), treinamentos (links das gravações e materiais)
-// e barras (respostas prontas com texto e imagens), com uma barra lateral para navegar entre as seções.
-// Os componentes visuais (modais e toast) são do Bootstrap 5; aqui fica só a lógica da aplicação.
+// NextPlay: biblioteca do suporte com três seções (vídeos, treinamentos e barras).
+// Layout em três colunas: barra lateral (seções e categorias), lista com uma busca só e o painel do item escolhido,
+// que mostra a mensagem exatamente como o cliente vai receber antes de copiar.
+// Os modais e o aviso rápido são do Bootstrap 5; aqui fica a lógica da aplicação.
 {
 const $ = id => document.getElementById(id);
 const DONOS_INICIAIS = ['Kauã', 'Maria Julia', 'Central de ajuda'];
@@ -8,19 +9,18 @@ const DEF_TPL = 'Confira esse vídeo que eu preparei sobre {titulo}:\n{link}';
 const DEF_TPL_T = 'Segue o treinamento sobre {titulo}:\n{link}';
 const STOP = new Set('de da do das dos o a os as e em no na nos nas um uma uns umas para pra por com como que se ao aos sobre video videos'.split(' '));
 const ICON_COPY = '<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
-const ICON_LINK = '<svg class="ic" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
-const ICON_OPEN = '<svg class="ic" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
-const ICON_EDIT = '<svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 
-let links = [], tpl = DEF_TPL, tplT = DEF_TPL_T, cat = '', editing = null, local = false, shown = [], loading = true, donos = [...DONOS_INICIAIS];
+let links = [], tpl = DEF_TPL, tplT = DEF_TPL_T, editing = null, local = false, loading = true, donos = [...DONOS_INICIAIS];
 
 const bs = window.bootstrap;
 const modal = id => bs ? bs.Modal.getOrCreateInstance($(id)) : null;
+const algumModal = () => !!document.querySelector('.modal.show');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const words = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const plural = (n, um, varios) => `${n} ${n===1?um:varios}`;
 
 function toast(t){
   $('toastMsg').textContent = t;
@@ -70,7 +70,8 @@ function fmt(s){
 const VARS=/\{(titulo|Titulo|link|categoria)\}/g;
 // Texto da mensagem; com html=true devolve o HTML formatado (quebras de linha continuam como \n).
 function message(l, modelo=tpl, html=false){
-  const t=l.titulo||'';
+  // Sem a pontuação do fim ("…Next Fit Pro?" + "." viraria "?.")
+  const t=(l.titulo||'').replace(/[?.!\s]+$/,'');
   const low = t.length>1 && t[1]===t[1].toLowerCase() ? t[0].toLowerCase()+t.slice(1) : t;
   const raw = l.mensagem||modelo, url = l.url||'', e = html ? esc : s=>s;
   const v = {titulo:low, Titulo:t, link:url, categoria:l.categoria||''};
@@ -80,69 +81,6 @@ function message(l, modelo=tpl, html=false){
 }
 // HTML para a área de transferência: parágrafos nas linhas em branco e <br> nas quebras simples.
 const paraHtml = h => h.split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
-
-/* ---------- tela ---------- */
-function cats(lista=links){ const m=new Map(); for(const l of lista){ const c=(l.categoria||'').trim()||'Sem categoria'; m.set(c,(m.get(c)||0)+1); } return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')); }
-// Botões de filtro por categoria ("Todos" + uma por categoria, com a quantidade).
-function chips(cs, total, atual){
-  return [['',total],...cs].map(([c,n])=>{ const on=c===atual;
-    return `<button type="button" class="btn btn-sm rounded-pill ${on?'btn-success':'btn-outline-secondary'}" data-c="${esc(c)}" aria-pressed="${on}">${c?esc(c):'Todos'} <span class="badge rounded-pill ${on?'text-bg-dark':'text-bg-secondary'} ms-1">${n}</span></button>`; }).join('');
-}
-
-// Deixa explícito na busca quando há um filtro de categoria: etiqueta dentro da barra e aviso logo abaixo,
-// com quantos resultados ficaram de fora por causa do filtro.
-function filtroVisivel(q, c, fora){
-  const tag=$(q+'Filtro'), av=$(q+'Aviso');
-  $(q).closest('.input-group').classList.toggle('filtrada', !!c);
-  tag.hidden=av.hidden=!c;
-  if(!c){ tag.innerHTML=av.innerHTML=''; return; }
-  tag.innerHTML=`<span class="cor" style="--h:${hue(c)}"></span>${esc(c)}<span class="filtro-x" aria-hidden="true">×</span>`;
-  tag.title=`Remover filtro de categoria “${c}”`; tag.setAttribute("aria-label", tag.title);
-  av.innerHTML=`<svg class="ic" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>Buscando só na categoria <strong>${esc(c)}</strong>${fora?` · ${fora} resultado${fora===1?'':'s'} em outras categorias`:''}<button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" data-limpa>Buscar em todas</button>`;
-}
-const naCat=(x,c)=>!c || ((x.categoria||'').trim()||'Sem categoria')===c;
-
-function render(){
-  const toks=words($('q').value.trim()).filter(w=>!STOP.has(w)), sort=$('sort').value, cs=cats();
-  $('cats').innerHTML = chips(cs, links.length, cat);
-  $('nVid').textContent = links.length || '';
-  stats('count', loading, [[links.length,'vídeo','vídeos'], [cs.length,'categoria','categorias'], [new Set(links.map(l=>l.dono).filter(Boolean)).size,'dono','donos']]);
-
-  const todos = links.map(l=>({l,...score(l,toks)})).filter(x=>x.s>0), r = todos.filter(x=>naCat(x.l,cat));
-  filtroVisivel('q', cat, toks.length ? todos.length-r.length : 0);
-  const by = {new:(a,b)=>(b.l.criadoEm||0)-(a.l.criadoEm||0), az:(a,b)=>a.l.titulo.localeCompare(b.l.titulo,'pt-BR'), used:(a,b)=>(b.l.copiadoEm||0)-(a.l.copiadoEm||0)};
-  r.sort(sort==='rel' ? (toks.length ? (a,b)=>b.s-a.s||a.l.titulo.localeCompare(b.l.titulo,'pt-BR') : by.new) : by[sort]);
-  shown = r.map(x=>x.l);
-  $('info').textContent = toks.length||cat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
-
-  $('list').innerHTML = r.map(({l,m},i)=>`
-    <article class="card video border rounded-4${i===0&&toks.length?' top':''}" data-id="${esc(l.id)}">
-      <div class="card-body p-3 p-md-4">
-        <div class="row g-3 align-items-center">
-          <div class="col-lg">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-              <span class="badge rounded-pill text-bg-success">${esc(l.categoria||'Sem categoria')}</span>
-              ${l.dono?`<span class="dono small text-body-secondary">${avatar(l.dono)}${esc(l.dono)}</span>`:''}
-              ${i===0&&toks.length?'<span class="small text-success">Enter copia este</span>':''}
-            </div>
-            <h3 class="h6 fw-semibold mb-1">${highlight(l.titulo,m)}</h3>
-            <div class="small text-body-secondary text-truncate url">${esc(l.url)}</div>
-            <p class="small text-body-secondary mb-0 mt-2 msg">${message(l, tpl, true)}</p>
-          </div>
-          <div class="col-lg-auto d-flex flex-wrap gap-2">
-            <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar mensagem com link</button>
-            ${/^https:\/\//i.test(l.url)?`<a class="btn btn-outline-success" href="${esc(l.url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(l.titulo)}">${ICON_OPEN}Abrir</a>`:''}
-            <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(l.titulo)}">${ICON_EDIT}Editar</button>
-          </div>
-        </div>
-      </div>
-    </article>`).join('');
-
-  $('empty').innerHTML = loading ? '' : !links.length
-    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Sua biblioteca está vazia</h2><p class="text-body-secondary">Adicione o primeiro vídeo para a equipe encontrar tudo num lugar só.</p>
-       <button class="btn btn-success fw-semibold" data-e="new">Novo vídeo</button></div>`
-    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">${cat?`Nenhum resultado na categoria <strong>${esc(cat)}</strong>.`:'Tente outra palavra.'}</p>${cat?'<button type="button" class="btn btn-outline-light mt-3" data-limpa>Buscar em todas as categorias</button>':''}</div>` : '';
-}
 
 /* ---------- armazenamento ---------- */
 // Na Vercel os dados ficam no banco (api/links.js); aberto direto do computador, no navegador.
@@ -155,13 +93,13 @@ async function api(body, url=API){
   return d;
 }
 function putLocal(l){ const i=links.findIndex(x=>x.id===l.id); i>-1?links[i]=l:links.push(l); }
-async function saveLink(l){ if(!local) await api({acao:'salvar',link:l}); putLocal(l); if(local) persist(); render(); }
-async function saveMany(ls){ if(!local) await api({acao:'importar',links:ls}); ls.forEach(putLocal); if(local) persist(); render(); }
-async function delLink(id){ if(!local) await api({acao:'excluir',id}); links=links.filter(x=>x.id!==id); if(local) persist(); render(); }
+async function saveLink(l){ if(!local) await api({acao:'salvar',link:l}); putLocal(l); if(local) persist(); draw(); }
+async function saveMany(ls){ if(!local) await api({acao:'importar',links:ls}); ls.forEach(putLocal); if(local) persist(); draw(); }
+async function delLink(id){ if(!local) await api({acao:'excluir',id}); links=links.filter(x=>x.id!==id); if(local) persist(); draw(); }
 async function saveTpl(t, tipo){
   if(!local) await api({acao:'modelo',texto:t,tipo});
   if(tipo==='treino') tplT=t; else tpl=t;
-  if(local) persist(); render(); renderT();
+  if(local) persist(); draw();
 }
 function fail(e){ toast(e&&e.message ? e.message : 'Não foi possível salvar. Tente de novo.'); }
 
@@ -177,32 +115,43 @@ async function copy(text, html){
     let ok=false; try{ ok=document.execCommand('copy'); }catch(_){} ta.remove(); return ok; }
 }
 const copyMsg = (l, modelo=tpl) => copy(message(l, modelo), paraHtml(message(l, modelo, true)));
+
+// "Copiado" aparece por 2 s no botão do item que acabou de ser copiado.
+let copiadoId='', copiadoTm=0;
+function marcaCopiado(id){ copiadoId=id; clearTimeout(copiadoTm); copiadoTm=setTimeout(()=>{ copiadoId=''; draw(); },2000); draw(); }
+
 async function doCopy(l, onlyUrl){
   const ok = await (onlyUrl ? copy(l.url) : copyMsg(l));
-  toast(ok ? (onlyUrl ? 'Link copiado' : 'Mensagem com link copiada, é só colar para o cliente') : 'O navegador bloqueou a cópia');
+  toast(ok ? (onlyUrl ? 'Link copiado' : 'Mensagem copiada, é só colar') : 'O navegador bloqueou a cópia');
   if(!ok) return;
-  l.copiadoEm=Date.now();
+  l.copiadoEm=Date.now(); marcaCopiado(l.id);
   if(local) persist(); else api({acao:'copiado',id:l.id}).catch(()=>{});
+}
+async function copiaTreino(t, onlyUrl){
+  const ok = await (onlyUrl ? copy(t.url) : copyMsg(t, tplT));
+  toast(ok ? (onlyUrl ? 'Link copiado' : 'Mensagem copiada, é só colar') : 'O navegador bloqueou a cópia');
+  if(ok){ t.copiadoEm=Date.now(); marcaCopiado(t.id); }
 }
 
 /* ---------- donos e categorias ---------- */
 // Cor fixa tirada do nome, para cada dono/categoria manter sempre a mesma.
 function hue(nome){ let h=0; for(const c of norm(nome)) h=(h*31+c.charCodeAt(0))%360; return h; }
-// Bolinha com a inicial do dono.
 function avatar(nome){
   const ini=[...nome.trim()][0]?.toUpperCase()||'?';
   return `<span class="avatar" style="--h:${hue(nome)}" aria-hidden="true">${esc(ini)}</span>`;
 }
 const corCat = c => c ? `<span class="cor" style="--h:${hue(c)}" aria-hidden="true"></span>` : '<span class="cor vazia" aria-hidden="true"></span>';
-const qtd = n => `${n} vídeo${n===1?'':'s'}`;
+const qtd = n => plural(n,'vídeo','vídeos');
 const mesmoNome = (a,b) => a.localeCompare(b,'pt-BR',{sensitivity:'accent'})===0;
+const catDe = x => (x.categoria||'').trim()||'Sem categoria';
+function cats(lista){ const m=new Map(); for(const l of lista){ const c=catDe(l); m.set(c,(m.get(c)||0)+1); } return [...m].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')); }
 let catsNovas=[];  // categorias criadas no seletor que ainda não têm vídeo salvo
 
 function donoItems(){
   const n=new Map(); for(const l of links) if(l.dono) n.set(l.dono,(n.get(l.dono)||0)+1);
   return donos.map(d=>({value:d, label:d, icon:avatar(d), meta:n.has(d)?qtd(n.get(d)):''}));
 }
-// Também usada pelos treinamentos, com a lista, as categorias novas e o texto de quantidade deles.
+// Também usada pelos treinamentos e barras, com a lista, as categorias novas e o texto de quantidade deles.
 function catItems(lista=links, novas=catsNovas, conta=qtd){
   const m=new Map(cats(lista).filter(([c])=>c!=='Sem categoria'));
   for(const c of novas) if(![...m.keys()].some(k=>mesmoNome(k,c))) m.set(c,0);
@@ -311,8 +260,29 @@ function makePicker(id, o){
 const setVal=(id,v)=>pickers[id].set(v);
 function refreshPickers(){ for(const p of Object.values(pickers)) p.show(); }
 
+/* ---------- dica do campo de link ---------- */
+// Reconhece a plataforma pelo endereço e avisa na hora se o link já está na biblioteca.
+const PLATAFORMAS=[
+  [/(^|\.)(youtube\.com|youtu\.be)$/,'YouTube'], [/(^|\.)loom\.com$/,'Loom'], [/(^|\.)vimeo\.com$/,'Vimeo'],
+  [/^drive\.google\.com$/,'Google Drive'], [/^docs\.google\.com$/,'Google Docs'], [/(^|\.)tinrec\.app$/,'TinRec'], [/(^|\.)cap\.so$/,'Cap'],
+  [/(sharepoint\.com|onedrive\.live\.com|1drv\.ms)$/,'OneDrive'],
+  [/(^|\.)notion\.(so|site)$/,'Notion'], [/(^|\.)canva\.com$/,'Canva'], [/(^|\.)figma\.com$/,'Figma'],
+];
+function plataforma(url){
+  let h=''; try{ h=new URL(url).hostname.replace(/^www\./,''); }catch(e){}
+  const p=PLATAFORMAS.find(([r])=>r.test(h));
+  return p ? p[1] : h;
+}
+const urlOk = u => /^https?:\/\/\S+\.\S+$/i.test(u);
+function dicaUrl(campo, dica, lista, atual, vazio){
+  const u=$(campo).value.trim(), el=$(dica), dup=u && lista.find(x=>x.url===u && x.id!==atual?.id);
+  el.className='dica'+(!u ? '' : dup||!urlOk(u) ? ' alerta' : ' ok');
+  el.textContent = !u ? vazio : dup ? `Já existe: “${dup.titulo}”` : urlOk(u) ? `${plataforma(u)||'Link'} reconhecido` : 'O link precisa começar com https://';
+}
+
+/* ---------- novo / editar vídeo ---------- */
 makePicker('fD', {
-  items:donoItems, icone:avatar, placeholder:'Selecione…', busca:'Buscar ou adicionar dono…',
+  items:donoItems, icone:avatar, placeholder:'De quem é', busca:'Buscar ou adicionar dono…',
   criar:nome=>addDono(nome), criarTxt:t=>`Adicionar dono “${t}”`,
   criado:n=>{ showErr('fE',''); refreshPickers(); toast(`Dono “${n}” adicionado`); },
   erro:e=>showErr('fE', e.message||'Não foi possível adicionar o dono.'),
@@ -323,25 +293,29 @@ makePicker('fC', {
   criarTxt:t=>`Criar categoria “${t}”`,
   onChange:()=>prevLink(),
 });
-/* ---------- novo / editar ---------- */
 function formVal(){ return {titulo:$('fT').value.trim(), url:$('fU').value.trim(), categoria:$('fC').value.trim(), tags:$('fK').value.trim(), mensagem:$('fM').value.trim(), dono:$('fD').value}; }
-function prevLink(){ const v=formVal(); $('fP').textContent=message({...v, titulo:v.titulo||'título do vídeo', url:v.url||'https://…'}); }
+function prevLink(){
+  const v=formVal(); $('fP').innerHTML=message({...v, titulo:v.titulo||'título do vídeo', url:v.url||'https://…'}, tpl, true);
+  dicaUrl('fU','fUH',links,editing,'YouTube, Google Drive, Loom, TinRec ou Cap.');
+}
 function openLink(l){
   editing=l||null; $('mLinkT').textContent=l?'Editar vídeo':'Novo vídeo';
   $('fDel').classList.toggle('d-none',!l); confirmaDel(false,false); showErr('fE',''); delete $('fE').dataset.ok;
-  $('fT').value=l?.titulo||''; $('fU').value=l?.url||''; setVal('fC', l?.categoria||(cat&&cat!=='Sem categoria'?cat:'')); $('fK').value=l?.tags||''; $('fM').value=l?.mensagem||''; setVal('fD', donos.includes(l?.dono)?l.dono:'');
+  $('fT').value=l?.titulo||''; $('fU').value=l?.url||''; setVal('fC', l?.categoria||(estado.cat&&estado.cat!=='Sem categoria'&&estado.secao==='videos'?estado.cat:'')); $('fK').value=l?.tags||''; $('fM').value=l?.mensagem||''; setVal('fD', donos.includes(l?.dono)?l.dono:'');
   prevLink(); modal('mLink')?.show();
 }
 ['fT','fU','fM'].forEach(id=>$(id).addEventListener('input',prevLink));
-$('mLink').addEventListener('shown.bs.modal',()=>$('fT').focus());
+$('fU').addEventListener('input',()=>delete $('fE').dataset.ok);
+$('mLink').addEventListener('shown.bs.modal',()=>(editing?$('fT'):$('fU')).focus());
 $('fLink').addEventListener('submit', async e=>{ e.preventDefault(); const v=formVal();
+  if(!urlOk(v.url)) return showErr('fE','Cole um link que comece com https://');
   if(!v.titulo) return showErr('fE','Informe o título.');
-  if(!donos.includes(v.dono)) return showErr('fE','Selecione de quem é o vídeo.');
-  if(!/^https?:\/\/\S+$/i.test(v.url)) return showErr('fE','O link precisa começar com https://');
+  if(!donos.includes(v.dono)) return showErr('fE','Informe de quem é o vídeo.');
   const dup=links.find(x=>x.url===v.url && x.id!==editing?.id);
   if(dup && !$('fE').dataset.ok){ $('fE').dataset.ok='1'; return showErr('fE',`Este link já está salvo como “${dup.titulo}”. Clique em Salvar de novo para manter os dois.`); }
   const l={...(editing||{}), ...v, id:editing?.id||uid(), criadoEm:editing?.criadoEm||Date.now()};
-  try{ await saveLink(l); modal('mLink')?.hide(); toast(editing?'Vídeo atualizado':'Vídeo salvo'); }catch(err){ fail(err); } });
+  try{ await saveLink(l); estado.sel=l.id; modal('mLink')?.hide(); toast(editing?'Alterações salvas':'Salvo na biblioteca'); draw(); }catch(err){ fail(err); } });
+
 /* ---------- confirmação de exclusão ---------- */
 // Abre no centro da tela por cima do formulário; enquanto aberta, o formulário fica inerte.
 // "p" é o prefixo dos ids: p (botão Excluir), p+'Box', p+'Nome', p+'No' e p+'Ok'.
@@ -358,18 +332,18 @@ function makeConfirma(p, o){
   box.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); set(false); } });
   mod.addEventListener('hidden.bs.modal',()=>set(false,false));
   $(p+'Ok').onclick=async()=>{ $(p+'Ok').disabled=true;
-    try{ await o.excluir(); modal(mod.id)?.hide(); toast(o.msg); }catch(err){ $(p+'Ok').disabled=false; fail(err); } };
+    try{ await o.excluir(); modal(mod.id)?.hide(); fecharDet(); toast(o.msg); }catch(err){ $(p+'Ok').disabled=false; fail(err); } };
   return set;
 }
 const confirmaDel=makeConfirma('fDel', {nome:()=>editing.titulo, excluir:()=>delLink(editing.id), msg:'Vídeo excluído'});
 
 /* ---------- mensagem padrão ---------- */
-// O mesmo modal edita a mensagem dos vídeos ou a dos treinamentos, conforme o botão que abriu.
+// O mesmo modal edita a mensagem dos vídeos ou a dos treinamentos, conforme a seção aberta.
 let cfgTipo='';
 const cfgPadrao = () => cfgTipo==='treino' ? DEF_TPL_T : DEF_TPL;
 function prevCfg(){
   const ex = cfgTipo==='treino' ? {titulo:'Cadastro de planos e contratos', url:'https://www.loom.com/share/exemplo', categoria:'Contrato'}
-    : {titulo:'Cancelar um título financeiro', url:'https://youtu.be/exemplo', categoria:'Next Fit Pay'};
+    : {titulo:'Como cancelar uma venda e estornar o recebimento', url:'https://www.youtube.com/watch?v=exemplo', categoria:'Financeiro'};
   $('cP').innerHTML=message({...ex, mensagem:$('cT').value}, cfgPadrao(), true);
 }
 // Negrito/itálico: envolve o texto selecionado com * ou _ (botões B/I e Ctrl+B / Ctrl+I).
@@ -384,11 +358,16 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-fmt]'); i
   if(!(e.ctrlKey||e.metaKey) || e.altKey) return;
   const m={b:'*', i:'_'}[e.key.toLowerCase()]; if(m){ e.preventDefault(); marcar(e.target, m); }
 }));
-$('mCfg').addEventListener('show.bs.modal',e=>{
-  cfgTipo = e.relatedTarget?.dataset.tipo==='treino' ? 'treino' : '';
+// Botões "+ Título", "+ Link" e "+ Categoria": colocam a variável onde está o cursor.
+document.querySelectorAll('[data-var]').forEach(b=>b.addEventListener('click',()=>{
+  const ta=$('cT'); ta.setRangeText(`{${b.dataset.var}}`, ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); prevCfg();
+}));
+function openCfg(){
+  cfgTipo = estado.secao==='treinamentos' ? 'treino' : '';
   $('mCfgT').textContent = cfgTipo==='treino' ? 'Mensagem padrão dos treinamentos' : 'Mensagem padrão dos vídeos';
   $('cT').value = cfgTipo==='treino' ? tplT : tpl; prevCfg();
-});
+  fecharSide(); modal('mCfg')?.show();
+}
 $('cT').addEventListener('input',prevCfg);
 $('cR').onclick=()=>{ $('cT').value=cfgPadrao(); prevCfg(); };
 $('fCfg').addEventListener('submit', async e=>{ e.preventDefault(); try{ await saveTpl($('cT').value.trim()||cfgPadrao(), cfgTipo); modal('mCfg')?.hide(); toast('Mensagem padrão salva'); }catch(err){ fail(err); } });
@@ -396,141 +375,65 @@ $('fCfg').addEventListener('submit', async e=>{ e.preventDefault(); try{ await s
 /* ---------- treinamentos ---------- */
 // Cada treinamento é um link (gravação, pasta no Drive, Loom…), com título, categoria e descrição.
 const API_T='/api/treinamentos', LS_T='videoteca-treinamentos';
-const ICON_PLAY='<svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
-const ICON_PASTA='<svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-const ICON_DOC='<svg class="ic" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg>';
-const ICON_PLUS_BTN='<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
-
-let treinos=[], tShown=[], tcat='', editT=null, tLoading=true, tErro=false;
+let treinos=[], editT=null, tLoading=true, tErro=false;
 let catsNovasT=[];  // categorias de treinamento criadas no seletor que ainda não têm treinamento salvo
+const qtdT = n => plural(n,'treinamento','treinamentos');
 
-// Reconhece a plataforma pelo endereço, para mostrar o nome e um ícone com cor fixa.
-const PLATAFORMAS=[
-  [/(^|\.)(youtube\.com|youtu\.be)$/,'YouTube',ICON_PLAY], [/(^|\.)loom\.com$/,'Loom',ICON_PLAY], [/(^|\.)vimeo\.com$/,'Vimeo',ICON_PLAY],
-  [/^drive\.google\.com$/,'Google Drive',ICON_PASTA], [/^docs\.google\.com$/,'Google Docs',ICON_DOC],
-  [/(sharepoint\.com|onedrive\.live\.com|1drv\.ms)$/,'OneDrive',ICON_PASTA],
-  [/(^|\.)notion\.(so|site)$/,'Notion',ICON_DOC], [/(^|\.)canva\.com$/,'Canva',ICON_DOC], [/(^|\.)figma\.com$/,'Figma',ICON_DOC],
-];
-function plataforma(url){
-  let h=''; try{ h=new URL(url).hostname.replace(/^www\./,''); }catch(e){}
-  const p=PLATAFORMAS.find(([r])=>r.test(h));
-  return p ? {nome:p[1], icone:p[2]} : {nome:h||'Link', icone:ICON_LINK};
-}
-const qtdT = n => `${n} treinamento${n===1?'':'s'}`;
-
-function renderT(){
-  const toks=words($('tq').value.trim()).filter(w=>!STOP.has(w)), cs=cats(treinos);
-  $('tcats').innerHTML = chips(cs, treinos.length, tcat);
-  $('nTre').textContent = treinos.length || '';
-  stats('tcount', tLoading, [[treinos.length,'treinamento','treinamentos'], [cs.length,'categoria','categorias']]);
-
-  const todosT = treinos.map(t=>({t,...score({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${plataforma(t.url).nome}`}, toks)}))
-    .filter(x=>x.s>0);
-  filtroVisivel('tq', tcat, toks.length ? todosT.filter(x=>!naCat(x.t,tcat)).length : 0);
-  const r = todosT.filter(x=>naCat(x.t,tcat))
-    .sort(toks.length ? (a,b)=>b.s-a.s||a.t.titulo.localeCompare(b.t.titulo,'pt-BR') : (a,b)=>(b.t.criadoEm||0)-(a.t.criadoEm||0));
-  tShown = r.map(x=>x.t);
-  $('tinfo').textContent = toks.length||tcat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
-
-  $('tlist').innerHTML = r.map(({t,m})=>{ const p=plataforma(t.url); return `
-    <article class="card video treino border rounded-4" data-id="${esc(t.id)}">
-      <div class="card-body p-3 p-md-4">
-        <div class="row g-3 align-items-center">
-          <div class="col-auto"><span class="tipo" style="--h:${hue(p.nome)}" title="${esc(p.nome)}" aria-hidden="true">${p.icone}</span></div>
-          <div class="col min-w-0">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-              <span class="badge rounded-pill text-bg-success">${esc(t.categoria||'Sem categoria')}</span>
-              <span class="small text-body-secondary">${esc(p.nome)} · ${new Date(t.criadoEm).toLocaleDateString('pt-BR')}</span>
-            </div>
-            <h3 class="h6 fw-semibold mb-1">${highlight(t.titulo,m)}</h3>
-            <div class="small text-body-secondary text-truncate detalhe">${esc(t.url)}</div>
-            ${t.descricao?`<p class="small text-body-secondary mb-0 mt-2">${esc(t.descricao)}</p>`:''}
-            <p class="small text-body-secondary mb-0 mt-2 msg">${message(t, tplT, true)}</p>
-          </div>
-          <div class="col-12 col-lg-auto d-flex flex-wrap gap-2">
-            <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar mensagem com link</button>
-            <a class="btn btn-outline-success" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(t.titulo)}">${ICON_OPEN}Abrir</a>
-            <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(t.titulo)}">${ICON_EDIT}Editar</button>
-          </div>
-        </div>
-      </div>
-    </article>`; }).join('');
-
-  $('tempty').innerHTML = tLoading ? '' : tErro && !treinos.length
-    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Não foi possível carregar os treinamentos</h2><p class="text-body-secondary mb-0">Recarregue a página para tentar de novo.</p></div>`
-    : !treinos.length
-    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Nenhum treinamento ainda</h2><p class="text-body-secondary">Adicione os links das gravações e materiais dos treinamentos do sistema para a equipe encontrar tudo num lugar só.</p>
-       <button class="btn btn-success fw-semibold" data-e="novo">${ICON_PLUS_BTN}Novo treinamento</button></div>`
-    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">${tcat?`Nenhum resultado na categoria <strong>${esc(tcat)}</strong>.`:'Tente outra palavra.'}</p>${tcat?'<button type="button" class="btn btn-outline-light mt-3" data-limpa>Buscar em todas as categorias</button>':''}</div>` : '';
-}
-
-/* armazenamento dos treinamentos */
 function persistT(lista){ try{ localStorage.setItem(LS_T, JSON.stringify(lista)); }catch(e){ throw new Error('Não há espaço no navegador para salvar.'); } }
 function readLocalT(){ try{ const d=JSON.parse(localStorage.getItem(LS_T)||'[]'); return Array.isArray(d)?d:[]; }catch(e){ return []; } }
 async function saveTreino(t){
   const lista=[t, ...treinos.filter(x=>x.id!==t.id)];
   if(local) persistT(lista); else await api({acao:'salvar', treinamento:t}, API_T);
-  treinos=lista; renderT();
+  treinos=lista; draw();
 }
 async function delTreino(t){
   const lista=treinos.filter(x=>x.id!==t.id);
   if(local) persistT(lista); else await api({acao:'excluir', id:t.id}, API_T);
-  treinos=lista; renderT();
+  treinos=lista; draw();
 }
 
-/* formulário de novo / editar treinamento */
 makePicker('tC', {
   items:()=>catItems(treinos, catsNovasT, qtdT), icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
   criar:t=>{ const c=t.slice(0,60); if(!catsNovasT.some(x=>mesmoNome(x,c))) catsNovasT.push(c); return c; },
   criarTxt:t=>`Criar categoria “${t}”`,
+  onChange:()=>prevT(),
 });
+function prevT(){
+  $('tP').innerHTML=message({titulo:$('tT').value.trim()||'título do treinamento', url:$('tU').value.trim()||'https://…', categoria:$('tC').value}, tplT, true);
+  dicaUrl('tU','tUH',treinos,editT,'Gravação, pasta no Drive, Loom, YouTube ou página do treinamento.');
+}
 function openT(t){
   editT=t||null;
   $('mTreT').textContent=t?'Editar treinamento':'Novo treinamento';
   $('tDel').classList.toggle('d-none',!t); confirmaDelT(false,false); showErr('tE',''); delete $('tE').dataset.ok;
   $('tT').value=t?.titulo||''; $('tU').value=t?.url||''; $('tD').value=t?.descricao||'';
-  setVal('tC', t?.categoria||(tcat&&tcat!=='Sem categoria'?tcat:''));
-  modal('mTre')?.show();
+  setVal('tC', t?.categoria||(estado.cat&&estado.cat!=='Sem categoria'&&estado.secao==='treinamentos'?estado.cat:''));
+  prevT(); modal('mTre')?.show();
 }
-$('mTre').addEventListener('shown.bs.modal',()=>$('tT').focus());
+['tT','tU'].forEach(id=>$(id).addEventListener('input',prevT));
+$('mTre').addEventListener('shown.bs.modal',()=>(editT?$('tT'):$('tU')).focus());
 $('tU').addEventListener('input',()=>delete $('tE').dataset.ok);
 $('fTre').addEventListener('submit', async e=>{ e.preventDefault();
   const v={titulo:$('tT').value.trim(), url:$('tU').value.trim(), categoria:$('tC').value.trim(), descricao:$('tD').value.trim()};
+  if(!urlOk(v.url)) return showErr('tE','Cole um link que comece com https://');
   if(!v.titulo) return showErr('tE','Informe o título.');
-  if(!/^https?:\/\/\S+$/i.test(v.url)) return showErr('tE','O link precisa começar com https://');
   const dup=treinos.find(x=>x.url===v.url && x.id!==editT?.id);
   if(dup && !$('tE').dataset.ok){ $('tE').dataset.ok='1'; return showErr('tE',`Este link já está salvo como “${dup.titulo}”. Clique em Salvar de novo para manter os dois.`); }
   const t={...(editT||{}), ...v, id:editT?.id||uid(), criadoEm:editT?.criadoEm||Date.now()};
-  try{ await saveTreino(t); modal('mTre')?.hide(); toast(editT?'Treinamento atualizado':'Treinamento salvo'); }
+  try{ await saveTreino(t); estado.sel=t.id; modal('mTre')?.hide(); toast(editT?'Alterações salvas':'Salvo na biblioteca'); draw(); }
   catch(err){ showErr('tE', err?.message||'Não foi possível salvar. Tente de novo.'); }
 });
 const confirmaDelT=makeConfirma('tDel', {nome:()=>editT.titulo, excluir:()=>delTreino(editT), msg:'Treinamento excluído'});
 
-$('tNew').onclick=()=>openT();
-$('tq').addEventListener('input',renderT);
-$('tq').addEventListener('keydown',async e=>{
-  if(e.key==='Enter'&&tShown[0]){ e.preventDefault(); toast(await copyMsg(tShown[0], tplT) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); }
-  if(e.key==='Escape'){ $('tq').value=''; renderT(); }
-});
-$('tcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; tcat=b.dataset.c===tcat?'':b.dataset.c; renderT(); });
-$('tlist').addEventListener('click',async e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const t=treinos.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!t) return;
-  if(b.dataset.a==='edit') return openT(t);
-  toast(await copyMsg(t, tplT) ? 'Mensagem com link copiada, é só colar para o cliente' : 'O navegador bloqueou a cópia'); });
-$('tempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openT(); else if(e.target.closest('[data-limpa]')){ tcat=''; renderT(); } });
-$('tqFiltro').onclick=()=>{ tcat=''; renderT(); $('tq').focus(); };
-$('tqAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ tcat=''; renderT(); $('tq').focus(); } });
-
 /* ---------- barras ---------- */
 // Respostas prontas do suporte: título, categoria, texto e imagens.
-// "Copiar barra" leva o texto e as imagens juntos; clicar numa miniatura copia só aquela imagem.
+// "Copiar barra" leva o texto e as imagens juntos; clicar numa imagem do painel copia só aquela imagem.
 const API_B='/api/barras', LS_B='nextplay-barras';
 const MAX_IMGS=10, MAX_LADO=1920, MAX_IMG=1000000, MAX_ENVIO=3500000;  // tamanhos em caracteres da data URL
-const ICON_VER='<svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const ICON_IMG='<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
 
-let barras=[], bShown=[], bcat='', editB=null, bLoading=true, bErro=false, bImgs=[];
-let catsNovasB=[];  // categorias de barra criadas no seletor que ainda não têm barra salvo
-const qtdB = n => `${n} barra${n===1?'':'s'}`;
+let barras=[], editB=null, bLoading=true, bErro=false, bImgs=[];
+let catsNovasB=[];  // categorias de barra criadas no seletor que ainda não têm barra salva
+const qtdB = n => plural(n,'barra','barras');
 const imgUrl = id => `${API_B}?img=${encodeURIComponent(id)}`;
 // Na API as imagens chegam só com o id; no modo local cada uma já tem o conteúdo (data URL).
 const doServidor = b => ({...b, imagens:(Array.isArray(b.imagens)?b.imagens:[]).filter(id=>typeof id==='string').map(id=>({id, src:imgUrl(id)}))});
@@ -590,10 +493,10 @@ async function copyBarra(b){
 }
 async function copiarBarra(b){
   const r=await copyBarra(b);
-  toast(r==='ok' ? 'Barra copiado, é só colar para o cliente'
+  toast(r==='ok' ? 'Barra copiada, é só colar'
     : r==='texto' ? 'Só o texto foi copiado; copie as imagens clicando nelas' : 'O navegador bloqueou a cópia');
   if(!r) return;
-  b.copiadoEm=Date.now();
+  b.copiadoEm=Date.now(); marcaCopiado(b.id);
   if(local){ try{ persistB(barras); }catch(e){} } else api({acao:'copiado', id:b.id}, API_B).catch(()=>{});
 }
 async function copiarImagem(src){
@@ -604,52 +507,7 @@ async function copiarImagem(src){
   }catch(e){ toast('O navegador bloqueou a cópia da imagem'); }
 }
 
-/* lista */
-function renderB(){
-  const toks=words($('bq').value.trim()).filter(w=>!STOP.has(w)), cs=cats(barras);
-  $('bcats').innerHTML = chips(cs, barras.length, bcat);
-  $('nBar').textContent = barras.length || '';
-  stats('bcount', bLoading, [[barras.length,'barra','barras'], [cs.length,'categoria','categorias']]);
-
-  const todos = barras.map(b=>({b,...score({titulo:b.titulo, categoria:b.categoria, tags:b.texto}, toks)})).filter(x=>x.s>0);
-  filtroVisivel('bq', bcat, toks.length ? todos.filter(x=>!naCat(x.b,bcat)).length : 0);
-  const r = todos.filter(x=>naCat(x.b,bcat))
-    .sort(toks.length ? (x,y)=>y.s-x.s||x.b.titulo.localeCompare(y.b.titulo,'pt-BR') : (x,y)=>(y.b.criadoEm||0)-(x.b.criadoEm||0));
-  bShown = r.map(x=>x.b);
-  $('binfo').textContent = toks.length||bcat ? `${r.length} resultado${r.length===1?'':'s'}` : '';
-
-  $('blist').innerHTML = r.map(({b,m},i)=>{ const n=b.imagens.length; return `
-    <article class="card video barra border rounded-4${i===0&&toks.length?' top':''}" data-id="${esc(b.id)}">
-      <div class="card-body p-3 p-md-4">
-        <div class="row g-3 align-items-center">
-          <div class="col-lg min-w-0">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-              <span class="badge rounded-pill text-bg-success">${esc(b.categoria||'Sem categoria')}</span>
-              ${n?`<span class="small text-body-secondary">${ICON_IMG}${n} image${n===1?'m':'ns'}</span>`:''}
-              ${i===0&&toks.length?'<span class="small text-success">Enter copia este</span>':''}
-            </div>
-            <h3 class="h6 fw-semibold mb-1">${highlight(b.titulo,m)}</h3>
-            ${b.texto?`<p class="small text-body-secondary mb-0 msg">${fmt(esc(b.texto))}</p>`:''}
-            ${n?`<div class="barra-thumbs mt-2">${b.imagens.map((im,k)=>`<button type="button" class="barra-thumb" data-img="${k}" title="Copiar esta imagem" aria-label="Copiar imagem ${k+1} de ${esc(b.titulo)}"><img src="${esc(im.src)}" alt="" loading="lazy"><span class="barra-thumb-ic" aria-hidden="true">${ICON_COPY}</span></button>`).join('')}</div>`:''}
-          </div>
-          <div class="col-lg-auto d-flex flex-wrap gap-2">
-            <button class="btn btn-success fw-semibold" data-a="msg">${ICON_COPY}Copiar barra</button>
-            <button class="btn btn-outline-light" data-a="ver" aria-label="Visualizar ${esc(b.titulo)}">${ICON_VER}Visualizar</button>
-            <button class="btn btn-link text-body-secondary" data-a="edit" aria-label="Editar ${esc(b.titulo)}">${ICON_EDIT}Editar</button>
-          </div>
-        </div>
-      </div>
-    </article>`; }).join('');
-
-  $('bempty').innerHTML = bLoading ? '' : bErro && !barras.length
-    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Não foi possível carregar os barras</h2><p class="text-body-secondary mb-0">Recarregue a página para tentar de novo.</p></div>`
-    : !barras.length
-    ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h4 fw-bold">Nenhum barra ainda</h2><p class="text-body-secondary">Cadastre as respostas que você mais usa no suporte, com texto e imagens, e copie com um clique.</p>
-       <button class="btn btn-success fw-semibold" data-e="novo">${ICON_PLUS_BTN}Novo barra</button></div>`
-    : !r.length ? `<div class="vazio rounded-4 text-center p-5 mt-2"><h2 class="h5 fw-bold">Nada encontrado</h2><p class="text-body-secondary mb-0">${bcat?`Nenhum resultado na categoria <strong>${esc(bcat)}</strong>.`:'Tente outra palavra.'}</p>${bcat?'<button type="button" class="btn btn-outline-light mt-3" data-limpa>Buscar em todas as categorias</button>':''}</div>` : '';
-}
-
-/* armazenamento dos barras */
+/* armazenamento das barras */
 function persistB(lista){ try{ localStorage.setItem(LS_B, JSON.stringify(lista)); }catch(e){ throw new Error('Não há espaço no navegador para salvar. Use menos imagens ou imagens menores.'); } }
 function readLocalB(){
   try{ const d=JSON.parse(localStorage.getItem(LS_B)||'[]');
@@ -661,23 +519,28 @@ async function saveBarra(b){
   if(local) persistB(lista);
   else await api({acao:'salvar', barra:{id:b.id, titulo:b.titulo, categoria:b.categoria, texto:b.texto, criadoEm:b.criadoEm,
     imagens:b.imagens.map(i=>i.src.startsWith('data:') ? {id:i.id, dados:i.src} : {id:i.id})}}, API_B);
-  barras=lista; renderB();
+  barras=lista; draw();
 }
 async function delBarra(b){
   const lista=barras.filter(x=>x.id!==b.id);
   if(local) persistB(lista); else await api({acao:'excluir', id:b.id}, API_B);
-  barras=lista; renderB();
+  barras=lista; draw();
 }
 
-/* formulário de novo / editar barra */
+/* formulário de nova / editar barra */
 makePicker('bC', {
   items:()=>catItems(barras, catsNovasB, qtdB), icone:corCat, placeholder:'Sem categoria', vazio:'Sem categoria', busca:'Buscar ou criar categoria…',
   criar:t=>{ const c=t.slice(0,60); if(!catsNovasB.some(x=>mesmoNome(x,c))) catsNovasB.push(c); return c; },
   criarTxt:t=>`Criar categoria “${t}”`,
 });
+function prevB(){
+  const t=$('bX').value.trim();
+  $('bP').innerHTML=(t?fmt(esc(t)):'') + (bImgs.length?`<div class="prev-imgs">${bImgs.map(i=>`<img src="${esc(i.src)}" alt="">`).join('')}</div>`:'');
+}
 function drawImgs(){
   $('bImgs').innerHTML = bImgs.map((im,k)=>`<div class="barra-up"><img src="${esc(im.src)}" alt="Imagem ${k+1}"><button type="button" class="barra-up-x" data-rm="${k}" title="Remover imagem" aria-label="Remover imagem ${k+1}">×</button></div>`).join('')
     + (bImgs.length<MAX_IMGS ? `<button type="button" class="barra-add" data-add>${ICON_PLUS}<span>Adicionar imagem</span><small>ou Ctrl+V</small></button>` : '');
+  prevB();
 }
 let bProcessando=0;
 async function addImgs(files){
@@ -695,14 +558,15 @@ async function addImgs(files){
 }
 function openB(b){
   editB=b||null;
-  $('mBarT').textContent=b?'Editar barra':'Novo barra';
+  $('mBarT').textContent=b?'Editar barra':'Nova barra';
   $('bDel').classList.toggle('d-none',!b); confirmaDelB(false,false); showErr('bE','');
   $('bT').value=b?.titulo||''; $('bX').value=b?.texto||'';
-  setVal('bC', b?.categoria||(bcat&&bcat!=='Sem categoria'?bcat:''));
+  setVal('bC', b?.categoria||(estado.cat&&estado.cat!=='Sem categoria'&&estado.secao==='barras'?estado.cat:''));
   bImgs=(b?.imagens||[]).map(i=>({...i})); drawImgs();
   modal('mBar')?.show();
 }
 $('mBar').addEventListener('shown.bs.modal',()=>$('bT').focus());
+$('bX').addEventListener('input',prevB);
 $('bImgs').addEventListener('click',e=>{
   const rm=e.target.closest('[data-rm]');
   if(rm){ bImgs.splice(+rm.dataset.rm,1); drawImgs(); showErr('bE',''); return; }
@@ -726,149 +590,269 @@ $('fBar').addEventListener('submit', async e=>{ e.preventDefault();
   if(!v.titulo) return showErr('bE','Informe o título.');
   if(!v.texto && !bImgs.length) return showErr('bE','Escreva o texto ou adicione uma imagem.');
   const novas=bImgs.filter(i=>i.src.startsWith('data:')).reduce((s,i)=>s+i.src.length,0);
-  if(!local && novas>MAX_ENVIO) return showErr('bE','As imagens novas são grandes demais para salvar de uma vez. Salve com menos imagens e adicione as outras editando o barra.');
+  if(!local && novas>MAX_ENVIO) return showErr('bE','As imagens novas são grandes demais para salvar de uma vez. Salve com menos imagens e adicione as outras editando a barra.');
   const b={...(editB||{}), ...v, imagens:bImgs.map(i=>({...i})), id:editB?.id||uid(), criadoEm:editB?.criadoEm||Date.now()};
   $('bSave').disabled=true;
-  try{ await saveBarra(b); modal('mBar')?.hide(); toast(editB?'Barra atualizado':'Barra salvo'); }
+  try{ await saveBarra(b); estado.sel=b.id; modal('mBar')?.hide(); toast(editB?'Alterações salvas':'Salvo na biblioteca'); draw(); }
   catch(err){ showErr('bE', err?.message||'Não foi possível salvar. Tente de novo.'); }
   finally{ $('bSave').disabled=false; }
 });
-const confirmaDelB=makeConfirma('bDel', {nome:()=>editB.titulo, excluir:()=>delBarra(editB), msg:'Barra excluído'});
+const confirmaDelB=makeConfirma('bDel', {nome:()=>editB.titulo, excluir:()=>delBarra(editB), msg:'Barra excluída'});
 
-$('bBarNew').onclick=()=>openB();
-$('bq').addEventListener('input',renderB);
-$('bq').addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&bShown[0]){ e.preventDefault(); copiarBarra(bShown[0]); }
-  if(e.key==='Escape'){ $('bq').value=''; renderB(); }
-});
-$('bcats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; bcat=b.dataset.c===bcat?'':b.dataset.c; renderB(); });
-$('blist').addEventListener('click',e=>{
-  const el=e.target.closest('button[data-a],button[data-img]'); if(!el) return;
-  const b=barras.find(x=>x.id===el.closest('[data-id]').dataset.id); if(!b) return;
-  if(el.dataset.img!=null){ const im=b.imagens[+el.dataset.img]; if(im) copiarImagem(im.src); return; }
-  if(el.dataset.a==='edit') openB(b); else if(el.dataset.a==='ver') verB(b); else copiarBarra(b);
-});
-
-/* visualizar o barra completo: texto inteiro e imagens em tamanho grande */
-let verBarra=null;
-function verB(b){
-  verBarra=b;
-  $('mBarVT').textContent=b.titulo;
-  $('bVCat').textContent=b.categoria||'Sem categoria';
-  $('bVTexto').innerHTML=b.texto?fmt(esc(b.texto)):'';
-  const n=b.imagens.length;
-  $('bVImgs').innerHTML=b.imagens.map((im,k)=>`<button type="button" class="barra-ver-img" data-img="${k}" title="Copiar esta imagem" aria-label="Copiar imagem ${k+1} de ${n}"><img src="${esc(im.src)}" alt="Imagem ${k+1} de ${n}"><span class="barra-ver-img-ic" aria-hidden="true">${ICON_COPY}Copiar imagem</span></button>`).join('');
-  modal('mBarV')?.show();
-}
-$('bVImgs').addEventListener('click',e=>{
-  const el=e.target.closest('[data-img]'); if(!el||!verBarra) return;
-  const im=verBarra.imagens[+el.dataset.img]; if(im) copiarImagem(im.src);
-});
-$('bVCopy').onclick=()=>{ if(verBarra) copiarBarra(verBarra); };
-// Editar: fecha a visualização e só então abre o formulário, para não empilhar duas janelas.
-$('bVEdit').onclick=()=>{
-  const b=verBarra; if(!b) return;
-  $('mBarV').addEventListener('hidden.bs.modal',()=>openB(b),{once:true});
-  modal('mBarV')?.hide();
+/* ---------- seções ---------- */
+// O que muda de uma seção para outra: de onde vêm os itens, como a busca os lê, o que aparece em cada linha e no painel.
+const ICONES={
+  videos:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM10.5 9.5v5l4-2.5z"/></svg>',
+  treinamentos:'<svg class="ic" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/></svg>',
+  barras:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg>',
 };
-$('mBarV').addEventListener('hidden.bs.modal',()=>{ $('bVImgs').innerHTML=''; });
-$('bempty').addEventListener('click',e=>{ if(e.target.closest('[data-e]')) openB(); else if(e.target.closest('[data-limpa]')){ bcat=''; renderB(); } });
-$('bqFiltro').onclick=()=>{ bcat=''; renderB(); $('bq').focus(); };
-$('bqAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ bcat=''; renderB(); $('bq').focus(); } });
+const nImgs = n => n ? (n===1 ? '1 imagem' : `${n} imagens`) : '';
+const SEC={
+  videos:{ nome:'Vídeos', novo:'Novo vídeo', um:'vídeo', varios:'vídeos',
+    itens:()=>links, carregando:()=>loading, erro:()=>false, abrir:openLink,
+    campos:l=>l,
+    meta:l=>[catDe(l), l.dono, plataforma(l.url)],
+    msg:l=>message(l, tpl, true), copiar:(l,u)=>doCopy(l,u), copiarTxt:'Copiar mensagem com link',
+    vazio:'Adicione o primeiro vídeo para a equipe encontrar tudo num lugar só.' },
+  treinamentos:{ nome:'Treinamentos', novo:'Novo treinamento', um:'treinamento', varios:'treinamentos',
+    itens:()=>treinos, carregando:()=>tLoading, erro:()=>tErro, abrir:openT,
+    campos:t=>({titulo:t.titulo, categoria:t.categoria, tags:`${t.descricao||''} ${plataforma(t.url)}`}),
+    meta:t=>[catDe(t), plataforma(t.url), t.criadoEm && new Date(t.criadoEm).toLocaleDateString('pt-BR')],
+    msg:t=>message(t, tplT, true), copiar:(t,u)=>copiaTreino(t,u), copiarTxt:'Copiar mensagem com link',
+    vazio:'Adicione os links das gravações e materiais dos treinamentos para a equipe encontrar tudo num lugar só.' },
+  barras:{ nome:'Barras', novo:'Nova barra', um:'barra', varios:'barras',
+    itens:()=>barras, carregando:()=>bLoading, erro:()=>bErro, abrir:openB,
+    campos:b=>({titulo:b.titulo, categoria:b.categoria, tags:b.texto}),
+    meta:b=>[catDe(b), nImgs(b.imagens.length)],
+    msg:b=>b.texto?fmt(esc(b.texto)):'', copiar:b=>copiarBarra(b), copiarTxt:'Copiar barra',
+    vazio:'Cadastre as respostas que você mais usa no suporte, com texto e imagens, e copie com um clique.' },
+};
 
-/* ---------- cabeçalho ---------- */
-// Números da seção em "pílulas", na linha acima da lista.
-function stats(id, carregando, itens){
-  $(id).innerHTML = carregando ? '<span class="stat carregando">Carregando…</span>'
-    : itens.map(([n,um,varios],i)=>`<span class="stat">${i?'':'<span class="ponto" aria-hidden="true"></span>'}<strong>${n}</strong> ${n===1?um:varios}</span>`).join(' ');
+// Vídeos com algo para ajustar: aparecem em "Para revisar", com o motivo.
+function porque(l){
+  if(/drive\.google\.com\/drive\/(u\/\d+\/)?(my-drive|home)\/?$/i.test(l.url||'')) return 'O link abre o Drive de quem clica, não o vídeo';
+  const mesmo=links.find(y=>y.id!==l.id && y.url===l.url);
+  if(mesmo) return mesmo.titulo===l.titulo ? 'Cadastrado duas vezes' : `Mesmo link de “${mesmo.titulo}”`;
+  const c=(l.categoria||'').trim();
+  if(!c || /^(sem )?categoria$/i.test(c)) return 'Falta escolher a categoria';
+  return l.dono ? '' : 'Falta informar o dono';
 }
 
-/* ---------- navegação pela barra lateral ---------- */
-// A seção aberta fica no endereço (#videos, #treinamentos ou #barras), então recarregar a página mantém a aba.
-const SECOES={videos:{el:'secVideos', busca:'q', nome:'Vídeos'}, treinamentos:{el:'secTre', busca:'tq', nome:'Treinamentos'}, barras:{el:'secBar', busca:'bq', nome:'Barras'}};
-let secao='';
-function irPara(s){
-  if(!SECOES[s]) s='videos';
-  if(secao && s!==secao) scrollTo(0,0);
-  secao=s;
-  for(const [k,v] of Object.entries(SECOES)) $(v.el).hidden = k!==s;
-  document.querySelectorAll('.lateral-link').forEach(a=>{ if(a.dataset.sec===s) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
-  document.title=`${SECOES[s].nome} · NextPlay`;
-}
-addEventListener('hashchange',()=>irPara(location.hash.slice(1)));
-irPara(location.hash.slice(1));
+/* ---------- estado da tela ---------- */
+// A seção aberta fica no endereço (#videos, #treinamentos ou #barras); a busca vale para as três.
+const estado={secao:'videos', cat:'', dono:'', revisar:false, sel:''};
+let shown=[], atual=null;
+const toks = () => words($('q').value.trim()).filter(w=>!STOP.has(w));
+const telaPequena = () => matchMedia('(max-width: 860px)').matches;
 
-/* ---------- eventos gerais ---------- */
-$('bNew').onclick=()=>openLink();
-$('q').addEventListener('input',render);
-$('sort').addEventListener('change',render);
-$('q').addEventListener('keydown',e=>{ if(e.key==='Enter'&&shown[0]){ e.preventDefault(); doCopy(shown[0]); } if(e.key==='Escape'){ $('q').value=''; render(); } });
-document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.querySelector('.modal.show')){ e.preventDefault(); $(SECOES[secao].busca).focus(); } });
-$('cats').addEventListener('click',e=>{ const b=e.target.closest('button[data-c]'); if(!b) return; cat=b.dataset.c===cat?'':b.dataset.c; render(); });
-$('list').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const l=links.find(x=>x.id===b.closest('[data-id]').dataset.id); if(!l) return;
-  if(b.dataset.a==='edit') openLink(l); else doCopy(l, b.dataset.a==='url'); });
-$('empty').addEventListener('click',e=>{ if(e.target.closest('[data-e=new]')) openLink(); else if(e.target.closest('[data-limpa]')){ cat=''; render(); } });
-$('qFiltro').onclick=()=>{ cat=''; render(); $('q').focus(); };
-$('qAviso').addEventListener('click',e=>{ if(e.target.closest('[data-limpa]')){ cat=''; render(); $('q').focus(); } });
+function buscar(s, tk, todas){
+  const cfg=SEC[s];
+  let r=cfg.itens().map(x=>({x,...score(cfg.campos(x),tk)})).filter(z=>z.s>0);
+  if(!todas) r=r.filter(({x})=>(!estado.cat||catDe(x)===estado.cat)
+    && (s!=='videos' || ((!estado.dono||x.dono===estado.dono) && (!estado.revisar||porque(x)))));
+  const ord=$('sort').value, titulo=(a,b)=>a.x.titulo.localeCompare(b.x.titulo,'pt-BR');
+  const by={ rel: tk.length ? (a,b)=>b.s-a.s||titulo(a,b) : (a,b)=>(b.x.criadoEm||0)-(a.x.criadoEm||0),
+    az: titulo, used:(a,b)=>(b.x.copiadoEm||0)-(a.x.copiadoEm||0) };
+  return r.sort(by[ord]||by.rel);
+}
+
+function irPara(s, extra){
+  if(!SEC[s]) s='videos';
+  const mudou=s!==estado.secao;
+  Object.assign(estado, {secao:s, cat:'', dono:'', revisar:false, sel:''}, extra);
+  if(location.hash.slice(1)!==s) history.replaceState(null,'','#'+s);
+  document.title=`${SEC[s].nome} · NextPlay`;
+  fecharSide(); fecharDet();
+  if(mudou) $('list').scrollTop=0;
+  draw();
+}
+function fecharSide(){ $('side').classList.remove('open'); }
+function fecharDet(){ $('det').classList.remove('open'); }
+
+/* ---------- desenho ---------- */
+// Só troca o HTML de um bloco quando ele mudou, para não piscar imagens nem perder a rolagem.
+function poe(el, html){ if(el._html!==html){ el.innerHTML=html; el._html=html; } }
+
+function draw(){
+  const s=estado.secao, cfg=SEC[s], tk=toks(), carregando=cfg.carregando();
+  const r=carregando ? [] : buscar(s,tk), itens=cfg.itens();
+  shown=r.map(z=>z.x);
+  atual=shown.find(x=>x.id===estado.sel) || shown[0] || null;
+
+  // Barra lateral: seções (com quantos resultados a busca achou em cada uma) e categorias da seção aberta.
+  const nSec=k=>SEC[k].carregando() ? '' : tk.length ? buscar(k,tk,true).length : SEC[k].itens().length;
+  const secsHtml=mob=>Object.keys(SEC).map(k=>`<button type="button" class="nav${k===s?' on':''}" data-sec="${k}"${k===s?' aria-current="page"':''}>${ICONES[k]}${mob?esc(SEC[k].nome):`<span class="nav-txt">${esc(SEC[k].nome)}</span><span class="nav-n">${nSec(k)}</span>`}</button>`).join('');
+  poe($('secs'), secsHtml(false));
+  poe($('secsMob'), secsHtml(true));
+  poe($('cats'), [['',itens.length],...cats(itens)].map(([c,n])=>{ const on=c===estado.cat && !estado.revisar;
+    return `<button type="button" class="nav${on?' on':''}" data-c="${esc(c)}" aria-pressed="${on}"><span class="nav-txt">${c?esc(c):'Todas'}</span><span class="nav-n">${n}</span></button>`; }).join(''));
+  const nRev=loading ? 0 : links.filter(porque).length;
+  $('bRev').hidden=!nRev; $('nRev').textContent=nRev; $('bRev').classList.toggle('on', estado.revisar);
+
+  // Cabeçalho e filtros
+  $('titulo').textContent = estado.revisar ? 'Para revisar' : cfg.nome;
+  $('tNovo').textContent = cfg.novo;
+  $('count').textContent = carregando ? 'Carregando…' : plural(shown.length, cfg.um, cfg.varios);
+  const filtro = estado.revisar ? 'Só os que precisam de ajuste' : estado.cat;
+  $('chip').hidden=!filtro;
+  if(filtro){ $('chip').innerHTML=`${esc(filtro)} <span aria-hidden="true">×</span>`; $('chip').setAttribute('aria-label',`Remover filtro: ${filtro}`); }
+  poe($('outros'), tk.length ? Object.keys(SEC).filter(k=>k!==s && !SEC[k].carregando()).map(k=>[k,buscar(k,tk,true).length]).filter(([,n])=>n)
+    .map(([k,n])=>`<button type="button" class="outro" data-sec="${k}">${n} em ${esc(SEC[k].nome)}</button>`).join('') : '');
+  $('dono').hidden = s!=='videos';
+  poe($('dono'), `<option value="">Todos os donos</option>`+donos.map(d=>`<option${d===estado.dono?' selected':''}>${esc(d)}</option>`).join(''));
+  $('dono').value=estado.dono;
+
+  // Lista
+  let lista;
+  if(carregando) lista='<div aria-label="Carregando">'+'<div class="sk"></div>'.repeat(6)+'</div>';
+  else if(cfg.erro() && !itens.length) lista=`<div class="vazio"><h2>Não foi possível carregar ${esc(cfg.nome.toLowerCase())}</h2><p>Recarregue a página para tentar de novo.</p></div>`;
+  else if(!itens.length) lista=`<div class="vazio"><h2>Nada por aqui ainda</h2><p>${esc(cfg.vazio)}</p><button type="button" class="btn btn-success" data-e="novo">${esc(cfg.novo)}</button></div>`;
+  else if(!r.length) lista=`<div class="vazio"><h2>${tk.length?`Nada para “${esc($('q').value.trim())}” em ${esc(cfg.nome)}`:'Nada por aqui'}</h2><p>Tente outra palavra, limpe os filtros ou cadastre o que está faltando para a equipe.</p><div class="d-flex gap-2 flex-wrap justify-content-center"><button type="button" class="btn btn-outline-light" data-e="limpar">Limpar busca e filtros</button><button type="button" class="btn btn-outline-light" data-e="novo">${esc(cfg.novo)}</button></div></div>`;
+  else lista=r.map(({x,m})=>{ const on=x===atual, why=estado.revisar&&s==='videos'?porque(x):'';
+    return `<article class="item${on?' on':''}" data-id="${esc(x.id)}" id="r-${esc(x.id)}">
+      <button type="button" class="item-pick" data-a="pick" aria-pressed="${on}">
+        <span class="item-t">${highlight(x.titulo,m)}</span>
+        <span class="item-m">${esc(cfg.meta(x).filter(Boolean).join(' · '))}</span>
+        ${why?`<span class="item-w">${esc(why)}</span>`:''}
+      </button>
+      <button type="button" class="btn btn-outline-light item-copy" data-a="copy" aria-label="Copiar: ${esc(x.titulo)}">${copiadoId===x.id?'Copiado':'Copiar'}</button>
+    </article>`; }).join('');
+  poe($('list'), lista);
+
+  // Painel do item escolhido
+  poe($('det'), atual ? detalhe(s, cfg, atual) : `<button type="button" class="btn btn-outline-light mob m-3 align-self-start" data-d="voltar">Voltar para a lista</button><p class="det-vazio">${carregando?'Carregando…':'Escolha um item para ver a mensagem antes de copiar.'}</p>`);
+}
+
+function detalhe(s, cfg, x){
+  const why = s==='videos' ? porque(x) : '', imgs = s==='barras' ? x.imagens : [];
+  const temUrl = s!=='barras' && /^https?:\/\//i.test(x.url||'');
+  return `<div class="det-corpo">
+    <button type="button" class="btn btn-outline-light mob align-self-start" data-d="voltar">Voltar para a lista</button>
+    <div><p class="det-meta">${esc(cfg.meta(x).filter(Boolean).join(' · '))}</p><h2 class="det-t">${esc(x.titulo)}</h2></div>
+    ${why?`<p class="det-aviso">${esc(why)}</p>`:''}
+    ${s==='treinamentos'&&x.descricao?`<p class="det-desc">${esc(x.descricao)}</p>`:''}
+    ${cfg.msg(x)||!imgs.length?`<div><h3 class="det-h">O cliente vai receber</h3><div class="bolha">${cfg.msg(x)}</div></div>`:''}
+    ${imgs.length?`<div><h3 class="det-h">${imgs.length===1?'1 imagem vai junto':`${imgs.length} imagens vão junto`} com o texto. Clique numa para copiar só ela.</h3>
+      <div class="det-imgs">${imgs.map((im,k)=>`<button type="button" class="det-img" data-img="${k}" aria-label="Copiar imagem ${k+1} de ${imgs.length}"><img src="${esc(im.src)}" alt="Imagem ${k+1} de ${imgs.length}" loading="lazy"><span aria-hidden="true">${ICON_COPY}Copiar imagem</span></button>`).join('')}</div></div>`:''}
+  </div>
+  <div class="det-acoes">
+    <button type="button" class="btn btn-success btn-lg" data-d="copy">${copiadoId===x.id?'Copiado':esc(cfg.copiarTxt)}</button>
+    <div class="d-flex gap-2">
+      ${temUrl?`<button type="button" class="btn btn-outline-light" data-d="url">Só o link</button><a class="btn btn-outline-light" href="${esc(x.url)}" target="_blank" rel="noopener">${s==='videos'?'Assistir':'Abrir'}</a>`:''}
+      <button type="button" class="btn btn-outline-light" data-d="edit">Editar</button>
+    </div>
+  </div>`;
+}
+
+/* ---------- eventos ---------- */
+const novo = () => SEC[estado.secao].abrir();
+const itemDe = el => SEC[estado.secao].itens().find(x=>x.id===el.closest('[data-id]')?.dataset.id);
+
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-sec]'); if(b) irPara(b.dataset.sec); });
+$('cats').addEventListener('click',e=>{ const b=e.target.closest('[data-c]'); if(!b) return; estado.cat=b.dataset.c; estado.revisar=false; estado.sel=''; fecharSide(); draw(); });
+$('bRev').onclick=()=>{ $('q').value=''; irPara('videos', {revisar:true}); };
+$('bCfg').onclick=openCfg;
+$('bNovo').onclick=novo;
+$('chip').onclick=()=>{ estado.cat=''; estado.revisar=false; draw(); };
+$('dono').addEventListener('change',e=>{ estado.dono=e.target.value; estado.sel=''; draw(); });
+$('sort').addEventListener('change',draw);
+$('bSide').onclick=()=>$('side').classList.add('open');
+$('bSideX').onclick=fecharSide;
+
+$('q').addEventListener('input',()=>{ estado.sel=''; draw(); });
+$('q').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ e.preventDefault(); $('q').value=''; estado.sel=''; draw(); }
+  else if(e.key==='Enter' && atual){ e.preventDefault(); SEC[estado.secao].copiar(atual); }
+  else if((e.key==='ArrowDown'||e.key==='ArrowUp') && shown.length){
+    e.preventDefault();
+    const i=shown.indexOf(atual), n=shown[Math.max(0,Math.min(shown.length-1, i+(e.key==='ArrowDown'?1:-1)))];
+    estado.sel=n.id; draw(); $('r-'+n.id)?.scrollIntoView({block:'nearest'});
+  }
+});
+// "/" leva para a busca de qualquer lugar da página.
+document.addEventListener('keydown',e=>{ if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!algumModal()){ e.preventDefault(); $('q').focus(); } });
+
+$('list').addEventListener('click',e=>{
+  const v=e.target.closest('[data-e]');
+  if(v){ if(v.dataset.e==='novo') novo(); else { $('q').value=''; Object.assign(estado,{cat:'',dono:'',revisar:false,sel:''}); draw(); } return; }
+  const b=e.target.closest('[data-a]'); if(!b) return;
+  const x=itemDe(b); if(!x) return;
+  if(b.dataset.a==='copy') return SEC[estado.secao].copiar(x);
+  estado.sel=x.id; draw();
+  if(telaPequena()) $('det').classList.add('open');
+});
+$('det').addEventListener('click',e=>{
+  const b=e.target.closest('[data-d],[data-img]'); if(!b) return;
+  if(b.dataset.d==='voltar') return fecharDet();
+  const x=atual; if(!x) return;
+  if(b.dataset.img!=null){ const im=x.imagens?.[+b.dataset.img]; if(im) copiarImagem(im.src); return; }
+  const cfg=SEC[estado.secao];
+  if(b.dataset.d==='copy') cfg.copiar(x);
+  else if(b.dataset.d==='url') cfg.copiar(x, true);
+  else if(b.dataset.d==='edit') cfg.abrir(x);
+});
+
+/* ---------- tema ---------- */
+function aplicaTema(t){
+  document.documentElement.dataset.bsTheme=t;
+  $('tTema').textContent = t==='light' ? 'Usar tema escuro' : 'Usar tema claro';
+}
+$('bTema').onclick=()=>{
+  const t=document.documentElement.dataset.bsTheme==='light' ? 'dark' : 'light';
+  aplicaTema(t); try{ localStorage.setItem('nextplay-tema', t); }catch(e){}
+};
+aplicaTema(document.documentElement.dataset.bsTheme==='light' ? 'light' : 'dark');
 
 /* ---------- inicialização ---------- */
-const LOCAL_MSG='Modo local: os vídeos, treinamentos e barras ficam salvos só neste navegador.';
-const NUVEM_MSG='Salvo na nuvem: todo mundo com o link vê os mesmos vídeos, treinamentos e barras.';
+const LOCAL_MSG='Modo local: os dados ficam salvos só neste navegador.';
+const NUVEM_MSG='Salvo na nuvem: a equipe toda vê a mesma biblioteca.';
 function readLocal(){ try{ const d=JSON.parse(localStorage.getItem('videoteca')||'{}'); return {links:Array.isArray(d.links)?d.links:[], tpl:d.tpl||'', tplT:d.tplT||'', donos:Array.isArray(d.donos)&&d.donos.length?d.donos:null}; }catch(e){ return {links:[],tpl:'',tplT:'',donos:null}; } }
-function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; tplT=d.tplT||DEF_TPL_T; if(d.donos) donos=d.donos; treinos=readLocalT(); tLoading=false; barras=readLocalB(); bLoading=false; refreshPickers(); $('mode').textContent=LOCAL_MSG; render(); renderT(); renderB(); }
+function useLocal(){ local=true; loading=false; const d=readLocal(); links=d.links; tpl=d.tpl||DEF_TPL; tplT=d.tplT||DEF_TPL_T; if(d.donos) donos=d.donos; treinos=readLocalT(); tLoading=false; barras=readLocalB(); bLoading=false; refreshPickers(); $('mode').textContent=LOCAL_MSG; draw(); }
 
-async function load(){
-  const r=await fetch(API,{cache:'no-store'});
+async function getJson(url){
+  const r=await fetch(url,{cache:'no-store'});
   const ct=r.headers.get('content-type')||'';
   if(!r.ok||!ct.includes('json')) throw new Error('sem api');
-  const d=await r.json();
+  return r.json();
+}
+async function load(){
+  const d=await getJson(API);
   links=d.links.filter(l=>typeof l.titulo==='string'&&typeof l.url==='string');
   tpl=d.modelo||DEF_TPL; tplT=d.modeloTreino||DEF_TPL_T; loading=false;
   if(Array.isArray(d.donos)&&d.donos.length){ donos=d.donos; }
-  refreshPickers();
-  if(!document.querySelector('.modal.show')) render();
+  refreshPickers(); draw();
 }
 async function loadT(){
-  const r=await fetch(API_T,{cache:'no-store'});
-  const ct=r.headers.get('content-type')||'';
-  if(!r.ok||!ct.includes('json')) throw new Error('sem api');
-  const d=await r.json();
+  const d=await getJson(API_T);
   treinos=(Array.isArray(d.treinamentos)?d.treinamentos:[]).filter(t=>typeof t.titulo==='string');
-  tLoading=false; tErro=false;
-  refreshPickers();
-  if(!document.querySelector('.modal.show')) renderT();
+  tLoading=false; tErro=false; refreshPickers(); draw();
 }
 async function loadB(){
-  const r=await fetch(API_B,{cache:'no-store'});
-  const ct=r.headers.get('content-type')||'';
-  if(!r.ok||!ct.includes('json')) throw new Error('sem api');
-  const d=await r.json();
+  const d=await getJson(API_B);
   barras=(Array.isArray(d.barras)?d.barras:[]).filter(b=>b&&typeof b.titulo==='string').map(doServidor);
-  bLoading=false; bErro=false;
-  refreshPickers();
-  if(!document.querySelector('.modal.show')) renderB();
+  bLoading=false; bErro=false; refreshPickers(); draw();
 }
 
 // Vídeos que ficaram salvos só neste navegador (antes do banco) podem ser enviados para a nuvem.
 function offerLocal(){
   const pend=readLocal().links.filter(l=>l&&l.titulo&&l.url&&!links.some(x=>x.url===l.url));
   if(!pend.length){ $('mode').textContent=NUVEM_MSG; return; }
-  $('mode').innerHTML=`${NUVEM_MSG} Há ${pend.length} vídeo${pend.length>1?'s':''} salvo${pend.length>1?'s':''} só neste navegador. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="bSync">Enviar para a nuvem</button>`;
+  $('mode').innerHTML=`${NUVEM_MSG} Há ${pend.length} vídeo${pend.length>1?'s':''} salvo${pend.length>1?'s':''} só neste navegador. <button type="button" class="btn btn-link" id="bSync">Enviar para a nuvem</button>`;
   $('bSync').onclick=async()=>{
     try{ await saveMany(pend.map(l=>({id:l.id||uid(),titulo:l.titulo,url:l.url,categoria:l.categoria||'',dono:l.dono||'',tags:l.tags||'',mensagem:l.mensagem||'',criadoEm:l.criadoEm||Date.now()})));
       localStorage.removeItem('videoteca'); $('mode').textContent=NUVEM_MSG; toast('Vídeos enviados para a nuvem'); }catch(err){ fail(err); }
   };
 }
 
-render(); renderT(); renderB();
+addEventListener('hashchange',()=>irPara(location.hash.slice(1)));
+irPara(location.hash.slice(1));
 (async()=>{
-  $('mode').textContent='Carregando…';
   try{ await load(); }catch(e){ return useLocal(); }
   local=false; offerLocal();
-  loadT().catch(()=>{ tLoading=false; tErro=true; renderT(); });
-  loadB().catch(()=>{ bLoading=false; bErro=true; renderB(); });
+  loadT().catch(()=>{ tLoading=false; tErro=true; draw(); });
+  loadB().catch(()=>{ bLoading=false; bErro=true; draw(); });
   // Atualiza as listas quando alguém mais altera: ao voltar para a aba e a cada 30 s com ela aberta.
-  const refresh=()=>{ if(!document.hidden){ load().catch(()=>{}); loadT().catch(()=>{}); loadB().catch(()=>{}); } };
+  const refresh=()=>{ if(!document.hidden && !algumModal()){ load().catch(()=>{}); loadT().catch(()=>{}); loadB().catch(()=>{}); } };
   document.addEventListener('visibilitychange',refresh);
   setInterval(refresh,30000);
 })();
